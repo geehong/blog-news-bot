@@ -85,6 +85,14 @@
     color: #b45309;
     border: 1px solid #fde68a;
   }
+  .badge-action-merged {
+    background-color: #faf5ff;
+    color: #7e22ce;
+    border: 1px solid #e9d5ff;
+  }
+  .text-purple {
+    color: #7e22ce;
+  }
 
   /* 내용 미리보기 부드러운 0.5s 슬라이드 토글 애니메이션 */
   .content-preview-wrapper {
@@ -261,7 +269,7 @@
           <td class="text-secondary small">{{ start_idx + loop.index0 }}</td>
           <td>
             {% if a.file_name %}
-              <a class="article-title-link title-{{ a.action_type if a.action_type in ('blog', 'news') else 'merge' }}" href="/site/{{ site }}/post/{{ a.file_name }}" title="자체 에디터에서 편집하기">
+              <a class="article-title-link title-{{ a.action_type if a.action_type in ('blog', 'news') else 'merge' }} content-toggle" href="javascript:void(0)" title="클릭하여 본문 토글 / 휠(중간버튼) 클릭시 편집" data-target="content-{{ a.id }}" data-url="/site/{{ site }}/post/{{ a.file_name }}/raw" onclick="if(event.ctrlKey || event.metaKey || event.button === 1){ window.open('/site/{{ site }}/post/{{ a.file_name }}', '_blank'); return false; }">
                 <i class="bi bi-{{ 'pencil-square' if a.action_type == 'blog' else ('megaphone' if a.action_type == 'news' else 'link-45deg') }} me-1"></i>{{ a.display_title }}
                 {% if ct == 'news' %}
                 <img src="/static/badge_news.svg" alt="NEWS" class="title-badge-img img-news" title="AI 추정: 뉴스성 단신">
@@ -316,7 +324,7 @@
             {% elif act == 'draft_blog' or act == 'draft_news' %}
             <span class="badge text-bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="워드프레스 임시글 저장">임시저장</span>
             {% elif act == 'merged' %}
-            <span class="badge text-bg-purple-subtle text-purple border border-purple-subtle" title="머지에 사용되어 다른 글로 합쳐진 원문">머지됨</span>
+            <span class="badge badge-action-merged" title="머지에 사용되어 다른 글로 합쳐진 원문">머지됨</span>
             {% else %}
             <span class="badge text-bg-light text-secondary border" title="워드프레스 작업 전 (로컬 보관)">작업전</span>
             {% endif %}
