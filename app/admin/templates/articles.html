@@ -172,8 +172,8 @@
       </div>
 
       <!-- Merge Button Container with Tooltip -->
-      <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" title="선택한 기사 2개 이상을 하나로 합쳐서 통합 포스트로 생성합니다">
-        <button id="btnMerge" class="btn btn-bnb-primary" type="button" onclick="openPublishModal('merge')" disabled>
+      <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" title="선택한 기사 2개 이상을 하나로 합쳐서 통합 포스트로 로컬에 생성합니다 (워드프레스에는 올리지 않음)">
+        <button id="btnMerge" class="btn btn-bnb-primary" type="button" onclick="confirmMerge()" disabled>
           <i class="bi bi-link-45deg me-1"></i> Merge
         </button>
       </span>
@@ -438,7 +438,18 @@
   const btnBlog = document.getElementById('btnBlog');
   const btnNews = document.getElementById('btnNews');
 
-  let currentAction = 'merge';
+  let currentAction = 'blog';
+
+  function confirmMerge() {
+    const count = rowChecks().filter(c => c.checked).length;
+    if (count < 2) return;
+    if (!confirm(`${count}개의 글을 합쳐서 새로운 글을 생성합니다. 워드프레스에는 올리지 않고 로컬에만 저장됩니다. 실행하시겠습니까?`)) {
+      return;
+    }
+    const form = document.getElementById('articlesForm');
+    form.action = '/site/{{ site }}/merge';
+    form.submit();
+  }
 
   function openPublishModal(action) {
     currentAction = action;
@@ -456,19 +467,13 @@
   function prepareSubmit(status, btnElement) {
     const form = document.getElementById('articlesForm');
     document.getElementById('postStatusInput').value = status;
-    document.getElementById('actionTypeInput').value = (currentAction === 'merge') ? '' : currentAction;
-
-    if (currentAction === 'merge') {
-      form.action = '/site/{{ site }}/merge';
-    } else {
-      form.action = '/site/{{ site }}/publish';
-    }
+    document.getElementById('actionTypeInput').value = currentAction;
+    form.action = '/site/{{ site }}/publish';
 
     document.getElementById('modalLoadingStatus').style.display = 'block';
 
     if (btnElement) {
-      const actionTitle = (currentAction === 'merge') ? '머지 작성 중' : 'AI 글 작성 중';
-      btnElement.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> <strong>${actionTitle}...</strong><br><small style="font-size: 11px;">잠시만 기다려 주세요</small>`;
+      btnElement.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> <strong>AI 글 작성 중...</strong><br><small style="font-size: 11px;">잠시만 기다려 주세요</small>`;
     }
   }
 

@@ -230,27 +230,24 @@ def _redirect_to_articles(
 def merge_selected(
     site: str,
     article_ids: list[str] = Form([]),
-    dry_run: str = Form(""),
-    post_status: str = Form("draft"),
     page: int = Form(1),
     page_size: int = Form(10),
     q: str = Form(""),
     user: str = Depends(require_login),
 ):
+    """머지는 항상 로컬 전용입니다 (워드프레스에 올리지 않음). 사용된 원문은 action_type='merged'로
+    목록에 남고, 새로 만들어진 결과물은 action_type='unassigned' 상태로 시작해 이후 Blog/News
+    버튼으로 별도 발행합니다."""
     if len(article_ids) < 2:
         return _redirect_to_articles(site, page, page_size, q, error="머지는 2개 이상 선택해야 합니다")
 
     selected = article_store.get_by_ids(site, article_ids)
     try:
-        post_url = merge_and_publish(site, selected, dry_run=bool(dry_run), post_status=post_status)
+        merge_and_publish(site, selected, dry_run=True)
     except Exception as e:
         return _redirect_to_articles(site, page, page_size, q, error=str(e))
 
-    if dry_run:
-        return _redirect_to_articles(site, page, page_size, q, merged_url="dry-run 완료 (발행 안 함)")
-    if post_url:
-        return _redirect_to_articles(site, page, page_size, q, merged_url=post_url)
-    return _redirect_to_articles(site, page, page_size, q, error="워드프레스 업로드 실패")
+    return _redirect_to_articles(site, page, page_size, q, merged_url=f"{len(selected)}개의 글을 합쳐 새로운 글을 생성했습니다 (로컬 저장됨)")
 
 
 @app.post("/site/{site}/publish")
