@@ -20,6 +20,7 @@ from app.services import article_store
 from app.services.merge_service import merge_and_publish
 from app.services.publish_service import publish_individual, delete_articles_permanently_with_cleanup, publish_custom, publish_editor_post
 from app.services.ai_generator import AIGenerator
+from app.utils.text import count_body_chars
 from dotenv import dotenv_values
 
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
@@ -147,14 +148,7 @@ def _get_article_char_count(site: str, file_name: str) -> int:
         if path and os.path.exists(path):
             with open(path, 'r', encoding='utf-8') as f:
                 content = f.read()
-            if content.startswith('---'):
-                parts = content.split('---', 2)
-                if len(parts) >= 3:
-                    content = parts[2]
-            clean_text = re.sub(r'<[^>]+>', '', content)
-            clean_text = re.sub(r'\[.*?\]\(.*?\)', '', clean_text)
-            clean_text = re.sub(r'\s+', '', clean_text)
-            return len(clean_text)
+            return count_body_chars(content)
     except Exception:
         pass
     return 0
@@ -510,7 +504,7 @@ def ai_refine_api(
         )
 
         try:
-            raw_response = AIGenerator.generate(settings, prompt, provider=provider)
+            raw_response = AIGenerator.generate_with_length_retry(settings, prompt, provider=provider)
             refined_html = raw_response.strip()
             if refined_html.startswith("```"):
                 refined_html = re.sub(r'^```\w*\n?', '', refined_html)

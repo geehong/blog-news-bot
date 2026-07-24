@@ -6,6 +6,8 @@ from google import genai
 from google.genai import types
 from groq import Groq
 
+from app.utils.text import count_body_chars
+
 class AIGenerator:
     @staticmethod
     def _generate(settings, prompt: str) -> str:
@@ -59,6 +61,36 @@ class AIGenerator:
         return AIGenerator._generate(settings, prompt)
 
     @staticmethod
+    def generate_with_length_retry(settings, prompt: str, provider: str = "gemini", min_length: int = 4500, max_retries: int = 1) -> str:
+        """블로그 본문 생성 전용 — 순수 텍스트 글자수가 min_length에 못 미치면, 방금 만든 초안을
+        보여주면서 "이 구조/내용은 유지하되 부족한 만큼 확장해서 다시 써달라"고 재요청합니다.
+        재시도까지 다 써도 부족하면 그 중 가장 긴 결과를 반환합니다(실패 처리하지 않음) — 뉴스
+        단신(400~600자 목표)에는 쓰지 않고 블로그 생성 경로에서만 사용."""
+        best_content, best_length = None, -1
+        for attempt in range(max_retries + 1):
+            if attempt == 0:
+                current_prompt = prompt
+            else:
+                current_prompt = (
+                    f"{prompt}\n\n---\n"
+                    f"[재시도 안내] 방금 아래 초안을 작성했지만 순수 본문 기준 {best_length}자로 "
+                    f"목표 분량({min_length}자 이상)에 미달했습니다.\n\n[이전 초안]:\n{best_content}\n\n"
+                    f"위 초안의 구조와 핵심 내용은 절대 줄이지 말고 그대로 유지하면서, 각 h2 섹션에 "
+                    f"구체적인 데이터·사례·메커니즘 설명을 추가하여 전체 분량이 {min_length}자 이상이 "
+                    f"되도록 확장해서 처음부터 다시 작성해 주세요."
+                )
+            content = AIGenerator.generate(settings, current_prompt, provider=provider)
+            length = count_body_chars(content)
+            print(f"  ↳ 본문 분량 확인: {length}자 (목표 {min_length}자 이상)")
+            if length > best_length:
+                best_content, best_length = content, length
+            if length >= min_length:
+                return best_content
+            if attempt < max_retries:
+                print(f"  ↳ 분량 미달, 확장 재시도 중... ({attempt + 1}/{max_retries})")
+        return best_content
+
+    @staticmethod
     def generate_blog_post(settings, news_items: List[Dict[str, str]], provider: str = "gemini") -> str:
         """여러 기사를 하나로 종합한 트렌드 블로그 포스트를 생성합니다 (머지)."""
         news_text = ""
@@ -66,7 +98,7 @@ class AIGenerator:
             news_text += f"{idx}. 제목: {item['title']}\n   링크: {item['link']}\n   날짜: {item['pubDate']}\n\n"
 
         prompt = settings.PROMPT_TEMPLATE.replace("{news_text}", news_text).replace("{tone}", settings.TONE)
-        return AIGenerator.generate(settings, prompt, provider=provider)
+        return AIGenerator.generate_with_length_retry(settings, prompt, provider=provider)
 
     @staticmethod
     def generate_single_blog_post(settings, item: Dict[str, str], provider: str = "gemini") -> str:
@@ -74,7 +106,7 @@ class AIGenerator:
         news_text = f"1. 제목: {item['title']}\n   링크: {item['link']}\n   날짜: {item.get('pubDate', '')}\n\n"
         template = getattr(settings, 'SINGLE_BLOG_PROMPT_TEMPLATE', settings.PROMPT_TEMPLATE)
         prompt = template.replace("{news_text}", news_text).replace("{tone}", settings.TONE).replace("{title}", item['title']).replace("{link}", item['link']).replace("{pubDate}", item.get('pubDate', ''))
-        return AIGenerator.generate(settings, prompt, provider=provider)
+        return AIGenerator.generate_with_length_retry(settings, prompt, provider=provider)
 
     @staticmethod
     def generate_news_brief(settings, item: Dict[str, str], provider: str = "gemini") -> str:
