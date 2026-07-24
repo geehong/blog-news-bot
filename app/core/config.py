@@ -1,6 +1,7 @@
 import os
 import argparse
 import yaml
+from typing import Optional
 from dotenv import dotenv_values
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -80,7 +81,8 @@ class Settings:
         # 2차 가공(머지)에 쓸 텍스트 모델 폴백 체인 (앞에서부터 순서대로 시도, 실패 시 다음 모델로 전환)
         self.MODELS: list = site_config.get("models") or [site_config.get("model", "gemini-2.5-flash")]
         self.SCHEDULE_INTERVAL_MINUTES: int = site_config.get("schedule_interval_minutes", 60)
-        self.FIRST_STAGE_FORMAT: str = site_config.get("first_stage_format", "blog")
+        # 명시적으로 지정 안 하면 None — merge_service.py가 news/blog 비율로 자동 판별하도록 함
+        self.FIRST_STAGE_FORMAT: Optional[str] = site_config.get("first_stage_format")
         
         def get_template(key: str, default_seo_rules: str) -> str:
             tpl = site_config.get(key) or default_config.get(key, "")
