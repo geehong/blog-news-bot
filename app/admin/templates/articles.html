@@ -104,9 +104,11 @@
 
 {% if merged_url %}
 <div class="bnb-flash-ok">완료: {{ merged_url }}</div>
+<script>console.log({{ merged_url_json | safe }});</script>
 {% endif %}
 {% if error %}
 <div class="bnb-flash-err">오류: {{ error }}</div>
+<script>console.error({{ error_json | safe }});</script>
 {% endif %}
 
 <form id="articlesForm" method="post" action="/site/{{ site }}/merge">

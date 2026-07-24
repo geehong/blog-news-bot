@@ -42,6 +42,20 @@ def render(request: Request, template: str, context: dict, active_site: str | No
     return templates.TemplateResponse(request, template, full_context)
 
 
+def _batch_result_message(site: str, titles: list[str], action_name: str, fail_count: int = 0, fail_reason: str = "") -> str:
+    """일괄 액션(머지/블로깅/단신발행/유형변경/삭제) 결과 메시지를 통일된 형식으로 만들고
+    서버 콘솔에도 같이 남깁니다. titles: 처리 대상 표시용 제목 리스트 (첫 항목이 대표)."""
+    total = len(titles)
+    first = (titles[0] if titles else "(제목 없음)")[:40]
+    label = f"{first}...외 {total - 1}개" if total > 1 else first
+    if fail_count == 0:
+        message = f"{label}가 {action_name}되었습니다."
+    else:
+        message = f"{label}중 {fail_count}개가 {action_name}이 {fail_reason}로 실패하였습니다."
+    print(f"[{site}] {message}")
+    return message
+
+
 def require_login(credentials: Annotated[HTTPBasicCredentials, Depends(security)]):
     env = dotenv_values(ENV_PATH)
     correct_username = env.get("ADMIN_USERNAME", "admin")
@@ -194,6 +208,8 @@ def list_articles(
             "sort_dir": result["sort_dir"],
             "merged_url": request.query_params.get("merged_url"),
             "error": request.query_params.get("error"),
+            "merged_url_json": json.dumps(request.query_params.get("merged_url")),
+            "error_json": json.dumps(request.query_params.get("error")),
             "wp_url": get_settings(site).WP_URL,
         },
         active_site=site,
@@ -242,12 +258,15 @@ def merge_selected(
         return _redirect_to_articles(site, page, page_size, q, error="머지는 2개 이상 선택해야 합니다")
 
     selected = article_store.get_by_ids(site, article_ids)
+    titles = [(a.get('display_title') or a.get('title') or '') for a in selected]
     try:
         merge_and_publish(site, selected, dry_run=True)
     except Exception as e:
-        return _redirect_to_articles(site, page, page_size, q, error=str(e))
+        message = _batch_result_message(site, titles, "머지", fail_count=len(selected), fail_reason=str(e))
+        return _redirect_to_articles(site, page, page_size, q, error=message)
 
-    return _redirect_to_articles(site, page, page_size, q, merged_url=f"{len(selected)}개의 글을 합쳐 새로운 글을 생성했습니다 (로컬 저장됨)")
+    message = _batch_result_message(site, titles, "머지")
+    return _redirect_to_articles(site, page, page_size, q, merged_url=message)
 
 
 @app.post("/site/{site}/publish")
@@ -268,28 +287,17 @@ def publish_selected(
         return _redirect_to_articles(site, page, page_size, q, error="선택된 글이 없습니다")
 
     selected = article_store.get_by_ids(site, article_ids)
+    titles = [(a.get('display_title') or a.get('title') or '') for a in selected]
+    action_label = "블로깅" if action_type == "blog" else "단신발행"
     results = publish_individual(site, selected, action_type, dry_run=bool(dry_run), post_status=post_status)
 
-    ok_count = sum(1 for _, url, err in results if err is None)
-    skip_count = sum(1 for _, _, err in results if err == "이미 처리된 원문입니다 (중복 실행 방지)")
-    fail_count = len(results) - ok_count - skip_count
+    fail_reasons = [err for _, _, err in results if err is not None]
+    fail_count = len(fail_reasons)
+    message = _batch_result_message(site, titles, action_label, fail_count=fail_count, fail_reason=(fail_reasons[0] if fail_reasons else ""))
 
-    msg_parts = []
-    if ok_count > 0:
-        msg_parts.append(f"{ok_count}건 발행 성공")
-    if skip_count > 0:
-        msg_parts.append(f"{skip_count}건 제외(중복 방지)")
-    if fail_count > 0:
-        first_error = next(err for _, _, err in results if err is not None and err != "이미 처리된 원문입니다 (중복 실행 방지)")
-        msg_parts.append(f"{fail_count}건 실패 (예: {first_error})")
-
-    merged_msg = ", ".join(msg_parts)
-
-    if dry_run:
-        return _redirect_to_articles(site, page, page_size, q, merged_url=f"dry-run 완료: {ok_count}건 (발행 안 함)")
     if fail_count == 0:
-        return _redirect_to_articles(site, page, page_size, q, merged_url=merged_msg)
-    return _redirect_to_articles(site, page, page_size, q, error=merged_msg)
+        return _redirect_to_articles(site, page, page_size, q, merged_url=message)
+    return _redirect_to_articles(site, page, page_size, q, error=message)
 
 
 @app.post("/site/{site}/custom-publish")
@@ -604,8 +612,8 @@ def batch_change_content_type(
     
     articles = article_store.load_articles(site)
     id_set = set(article_ids)
-    updated_count = 0
-    
+    titles = [(a.get('display_title') or a.get('title') or '') for a in articles if a["id"] in id_set]
+
     settings = get_settings(site)
     backups_dir = settings.BACKUPS_DIR
 
@@ -631,11 +639,10 @@ def batch_change_content_type(
                                     f.write(f"---{fm}---\n\n{body}")
                     except Exception:
                         pass
-            updated_count += 1
 
     article_store.save_articles(site, articles)
-    type_label = "뉴스 (News)" if target_type == "news" else "블로그 (Blog)"
-    return _redirect_to_articles(site, page, page_size, q, filter_type, merged_url=f"선택한 {updated_count}건의 기사 유형이 '{type_label}'(으)로 변경되었으며 본문 템플릿도 변환되었습니다.")
+    message = _batch_result_message(site, titles, "유형변경")
+    return _redirect_to_articles(site, page, page_size, q, filter_type, merged_url=message)
 
 
 @app.post("/site/{site}/articles/delete")
@@ -649,11 +656,15 @@ def delete_article_route(
     filter_type: str = Form("all"),
     user: str = Depends(require_login)
 ):
+    selected = article_store.get_by_ids(site, article_ids)
+    titles = [(a.get('display_title') or a.get('title') or '') for a in selected]
     try:
-        deleted_count = delete_articles_permanently_with_cleanup(site, article_ids)
-        return _redirect_to_articles(site, page, page_size, q, filter_type, merged_url=f"선택한 {deleted_count}건의 항목이 목록에서 완전히 삭제되었습니다. (백업 파일은 안전 보존됨)")
+        delete_articles_permanently_with_cleanup(site, article_ids)
+        message = _batch_result_message(site, titles, "삭제")
+        return _redirect_to_articles(site, page, page_size, q, filter_type, merged_url=message)
     except Exception as e:
-        return _redirect_to_articles(site, page, page_size, q, filter_type, error=f"삭제 실패: {e}")
+        message = _batch_result_message(site, titles, "삭제", fail_count=len(titles), fail_reason=str(e))
+        return _redirect_to_articles(site, page, page_size, q, filter_type, error=message)
 
 
 def _safe_backup_path(site: str, file_name: str) -> str:
