@@ -117,6 +117,7 @@
   <input type="hidden" name="q" value="{{ q }}">
   <input type="hidden" name="post_status" id="postStatusInput" value="draft">
   <input type="hidden" name="action_type" id="actionTypeInput" value="">
+  <input type="hidden" name="provider" id="providerInput" value="gemini">
 
   <div class="bnb-card mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2">
@@ -175,7 +176,7 @@
 
       <!-- Merge Button Container with Tooltip -->
       <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" title="선택한 기사 2개 이상을 하나로 합쳐서 통합 포스트로 로컬에 생성합니다 (워드프레스에는 올리지 않음)">
-        <button id="btnMerge" class="btn btn-bnb-primary" type="button" onclick="confirmMerge()" disabled>
+        <button id="btnMerge" class="btn btn-bnb-primary" type="button" onclick="openMergeModal()" disabled>
           <i class="bi bi-link-45deg me-1"></i> Merge
         </button>
       </span>
@@ -363,6 +364,41 @@
     </table>
   </div>
 
+  <!-- Merge Confirm Modal (Inside articlesForm for native submit) -->
+  <div class="modal fade" id="mergeModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content shadow">
+        <div class="modal-header border-bottom-0 pb-0">
+          <h5 class="modal-title h6 fw-bold"><i class="bi bi-link-45deg text-primary me-2"></i>머지 실행</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body py-4 text-center">
+          <div class="mb-3 text-start">
+            <label class="form-label fw-semibold small">AI 엔진 선택 <small class="text-muted fw-normal">(테스트)</small></label>
+            <div class="d-flex gap-3 justify-content-center">
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="mergeProvider" id="mergeProviderGemini" value="gemini" checked>
+                <label class="form-check-label small" for="mergeProviderGemini">🔷 Gemini</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="mergeProvider" id="mergeProviderGroq" value="groq">
+                <label class="form-check-label small" for="mergeProviderGroq">⚡ Groq</label>
+              </div>
+            </div>
+          </div>
+          <p id="mergeModalText" class="mb-4 text-secondary small"></p>
+          <button type="submit" id="btnSubmitMerge" class="btn btn-bnb-primary px-4 py-2" onclick="submitMerge(this)">
+            <i class="bi bi-link-45deg me-1"></i> <strong>머지 실행</strong>
+          </button>
+          <div id="mergeModalLoadingStatus" class="mt-3 text-primary fw-semibold small" style="display: none;">
+            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+            <span id="mergeModalLoadingText">AI 엔진이 글을 합치고 있습니다... (잠시만 기다려 주세요)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Publish Status Selection Modal (Inside articlesForm for native submit) -->
   <div class="modal fade" id="publishModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered">
@@ -372,6 +408,19 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body py-4 text-center">
+          <div class="mb-3 text-start">
+            <label class="form-label fw-semibold small">AI 엔진 선택 <small class="text-muted fw-normal">(테스트)</small></label>
+            <div class="d-flex gap-3 justify-content-center">
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="publishProvider" id="publishProviderGemini" value="gemini" checked>
+                <label class="form-check-label small" for="publishProviderGemini">🔷 Gemini</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="publishProvider" id="publishProviderGroq" value="groq">
+                <label class="form-check-label small" for="publishProviderGroq">⚡ Groq</label>
+              </div>
+            </div>
+          </div>
           <p class="mb-4 text-secondary small">선택한 기사로 작성할 글을 워드프레스에 어떤 상태로 전달하시겠습니까?</p>
           <div class="d-flex justify-content-center gap-3">
             <button type="submit" id="btnSubmitDraft" class="btn btn-outline-primary px-3 py-2 flex-fill" onclick="prepareSubmit('draft', this)">
@@ -442,14 +491,29 @@
 
   let currentAction = 'blog';
 
-  function confirmMerge() {
+  function openMergeModal() {
     const count = rowChecks().filter(c => c.checked).length;
     if (count < 2) return;
-    if (!confirm(`${count}개의 글을 합쳐서 새로운 글을 생성합니다. 워드프레스에는 올리지 않고 로컬에만 저장됩니다. 실행하시겠습니까?`)) {
-      return;
-    }
+
+    document.getElementById('mergeModalText').textContent = `${count}개의 글을 합쳐서 새로운 글을 생성합니다. 워드프레스에는 올리지 않고 로컬에만 저장됩니다.`;
+    document.getElementById('btnSubmitMerge').disabled = false;
+    document.getElementById('mergeModalLoadingStatus').style.display = 'none';
+
+    const modal = new bootstrap.Modal(document.getElementById('mergeModal'));
+    modal.show();
+  }
+
+  function submitMerge(btnElement) {
     const form = document.getElementById('articlesForm');
+    const provider = document.querySelector('input[name="mergeProvider"]:checked').value;
+    document.getElementById('providerInput').value = provider;
     form.action = '/site/{{ site }}/merge';
+
+    document.getElementById('mergeModalLoadingStatus').style.display = 'block';
+    if (btnElement) {
+      btnElement.disabled = true;
+      btnElement.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> 머지 작성 중...`;
+    }
     form.submit();
   }
 
@@ -470,6 +534,8 @@
     const form = document.getElementById('articlesForm');
     document.getElementById('postStatusInput').value = status;
     document.getElementById('actionTypeInput').value = currentAction;
+    const provider = document.querySelector('input[name="publishProvider"]:checked').value;
+    document.getElementById('providerInput').value = provider;
     form.action = '/site/{{ site }}/publish';
 
     document.getElementById('modalLoadingStatus').style.display = 'block';

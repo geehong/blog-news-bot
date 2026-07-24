@@ -21,7 +21,7 @@ CATEGORY_NAMES = {
 }
 
 
-def publish_individual(site: str, articles: List[Dict], action_type: str, dry_run: bool = False, post_status: str = 'draft') -> List[Tuple[Dict, Optional[str], Optional[str]]]:
+def publish_individual(site: str, articles: List[Dict], action_type: str, dry_run: bool = False, post_status: str = 'draft', provider: str = 'gemini') -> List[Tuple[Dict, Optional[str], Optional[str]]]:
     """선택된 기사들을 하나씩 AI로 가공해 각각 별도 글로 발행합니다.
 
     반환값: (기사, 발행 URL 또는 None, 에러 메시지 또는 None) 튜플 리스트.
@@ -44,7 +44,7 @@ def publish_individual(site: str, articles: List[Dict], action_type: str, dry_ru
             title = source.get('title') or source.get('display_title') or '제목 없음'
             print(f"✍️ [블로깅 처리 중] '{title}' ({action_type}) 생성 시도...")
             news_item = {'title': title, 'link': source.get('link', ''), 'pubDate': source.get('pubDate', '')}
-            content = generate(settings, news_item)
+            content = generate(settings, news_item, provider=provider)
 
             title_match = re.search(r'^#\s+(.+)$', content, re.MULTILINE)
             post_title = title_match.group(1) if title_match else title

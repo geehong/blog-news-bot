@@ -111,35 +111,21 @@
         <button type="button" class="btn btn-outline-info" onclick="openPreviewModal()" title="현재 작성 중인 제목과 본문 내용을 실시간 미리보기로 확인합니다">
           <i class="bi bi-eye me-1"></i> 미리보기
         </button>
-        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#aiRefineModal" title="Gemini AI 엔진으로 본문 생성, NIH 학술 논문 리서치 및 HTML 서식을 적용합니다">
+        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#aiRefineModal" title="AI 엔진으로 본문 생성, NIH 학술 논문 리서치 및 HTML 서식을 적용합니다">
           <i class="bi bi-magic me-1"></i> AI 교정
         </button>
-        <div class="btn-group">
-          <button type="button" class="btn btn-bnb-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="저장 방식을 선택합니다.">
-            <i class="bi bi-check-lg me-1"></i> 💾 <strong>변경사항 저장</strong>
-          </button>
-          <ul class="dropdown-menu dropdown-menu-end shadow">
-            <li>
-              <button class="dropdown-item py-2" type="button" onclick="validateAndSave('local_only')" title="워드프레스에는 올리지 않고, 내 컴퓨터 로컬(.md) 파일과 목록에만 저장합니다.">
-                <strong>1. 로컬에 저장</strong><br>
-                <small class="text-muted">로컬 파일에만 임시 저장</small>
-              </button>
-            </li>
-            <li><hr class="dropdown-divider"></li>
-            <li>
-              <button class="dropdown-item py-2" type="button" onclick="validateAndSave('wp_draft')" title="로컬 저장 및 워드프레스 임시글 동기화 후, 워드프레스 에디터 페이지로 이동합니다.">
-                <strong>2. 워드프레스 동시저장</strong><br>
-                <small class="text-muted">저장 후 워드프레스 에디터로 이동</small>
-              </button>
-            </li>
-          </ul>
-        </div>
-        <button type="button" class="btn btn-success" onclick="validateAndSave('wp_publish')" title="워드프레스에 공개 발행합니다">
+        <button type="button" class="btn btn-outline-secondary" onclick="validateAndSave('local_only')" title="워드프레스에는 올리지 않고, 내 컴퓨터 로컬(.md) 파일과 목록에만 저장합니다.">
+          <i class="bi bi-hdd me-1"></i> 로컬 저장
+        </button>
+        <button type="button" class="btn btn-bnb-primary" onclick="validateAndSave('wp_draft')" title="로컬과 워드프레스에 임시로 저장되며 워드프레스 에디터로 이동합니다.">
+          <i class="bi bi-cloud-arrow-up me-1"></i> 동시저장
+        </button>
+        <button type="button" class="btn btn-success" onclick="confirmPublish()" title="워드프레스에 공개 발행합니다">
           <i class="bi bi-send me-1"></i> 🚀 <strong>퍼블리싱</strong>
         </button>
       </div>
     </div>
-    
+
     <input type="hidden" name="action" id="formActionInput" value="save">
     <input type="hidden" name="save_target" id="formSaveTargetInput" value="wp">
 
@@ -318,6 +304,11 @@
 
     // 3. 15초 주기 자동 저장 타이머 시작
     setInterval(autoSaveDraft, 15000);
+
+    // 4. 동시저장/퍼블리싱 직후엔 현재 편집 화면은 그대로 두고, 워드프레스 에디터를 새 탭으로 염
+    {% if wp_edit_url %}
+    window.open({{ wp_edit_url_json | safe }}, '_blank');
+    {% endif %}
   });
 
   function markFormDirty() {
@@ -366,6 +357,11 @@
   function discardAutoSave() {
     localStorage.removeItem(AUTO_SAVE_KEY);
     document.getElementById('autoSaveRestoreBanner').style.display = 'none';
+  }
+
+  function confirmPublish() {
+    if (!confirm('워드프레스로 발행합니다. 계속하시겠습니까?')) return;
+    validateAndSave('wp_publish');
   }
 
   function validateAndSave(target) {

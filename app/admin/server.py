@@ -246,6 +246,7 @@ def _redirect_to_articles(
 def merge_selected(
     site: str,
     article_ids: list[str] = Form([]),
+    provider: str = Form("gemini"),
     page: int = Form(1),
     page_size: int = Form(10),
     q: str = Form(""),
@@ -256,11 +257,13 @@ def merge_selected(
     버튼으로 별도 발행합니다."""
     if len(article_ids) < 2:
         return _redirect_to_articles(site, page, page_size, q, error="머지는 2개 이상 선택해야 합니다")
+    if provider not in ("gemini", "groq"):
+        raise HTTPException(status_code=400, detail="지원하지 않는 AI 엔진입니다.")
 
     selected = article_store.get_by_ids(site, article_ids)
     titles = [(a.get('display_title') or a.get('title') or '') for a in selected]
     try:
-        merge_and_publish(site, selected, dry_run=True)
+        merge_and_publish(site, selected, dry_run=True, provider=provider)
     except Exception as e:
         message = _batch_result_message(site, titles, "머지", fail_count=len(selected), fail_reason=str(e))
         return _redirect_to_articles(site, page, page_size, q, error=message)
@@ -276,6 +279,7 @@ def publish_selected(
     article_ids: list[str] = Form([]),
     dry_run: str = Form(""),
     post_status: str = Form("draft"),
+    provider: str = Form("gemini"),
     page: int = Form(1),
     page_size: int = Form(10),
     q: str = Form(""),
@@ -285,11 +289,13 @@ def publish_selected(
         raise HTTPException(status_code=400, detail="잘못된 action_type입니다.")
     if not article_ids:
         return _redirect_to_articles(site, page, page_size, q, error="선택된 글이 없습니다")
+    if provider not in ("gemini", "groq"):
+        raise HTTPException(status_code=400, detail="지원하지 않는 AI 엔진입니다.")
 
     selected = article_store.get_by_ids(site, article_ids)
     titles = [(a.get('display_title') or a.get('title') or '') for a in selected]
     action_label = "블로깅" if action_type == "blog" else "단신발행"
-    results = publish_individual(site, selected, action_type, dry_run=bool(dry_run), post_status=post_status)
+    results = publish_individual(site, selected, action_type, dry_run=bool(dry_run), post_status=post_status, provider=provider)
 
     fail_reasons = [err for _, _, err in results if err is not None]
     fail_count = len(fail_reasons)
@@ -761,6 +767,8 @@ def view_post_file(request: Request, site: str, file_name: str, user: str = Depe
             "post_slug": post_slug,
             "html_body": html_body,
             "saved": request.query_params.get("saved") == "1",
+            "wp_edit_url": request.query_params.get("wp_edit_url"),
+            "wp_edit_url_json": json.dumps(request.query_params.get("wp_edit_url")),
         },
         active_site=site,
         active_tab="articles",
@@ -866,9 +874,10 @@ def save_post_file(
         )
         article_store.record_edit(site, file_name, save_title, post_slug, publish_status, action_type=current_action)
 
-    if save_target == "wp_draft" and post_id and settings.WP_URL:
-        # 워드프레스 에디터 페이지 URL
-        wp_edit_url = f"{settings.WP_URL}/wp-admin/post.php?post={post_id}&action=edit"
-        return RedirectResponse(url=wp_edit_url, status_code=status.HTTP_303_SEE_OTHER)
+    redirect_url = f"/site/{site}/post/{file_name}?saved=1"
+    if save_target in ("wp_draft", "wp_publish") and post_id and settings.WP_URL:
+        # 현재 편집 화면은 그대로 두고, 워드프레스 에디터는 새 탭에서 열도록 URL을 실어서 돌려보냄
+        wp_edit_url = f"{settings.WP_URL.rstrip('/')}/wp-admin/post.php?post={post_id}&action=edit"
+        redirect_url += f"&wp_edit_url={urllib.parse.quote(wp_edit_url, safe='')}"
 
-    return RedirectResponse(url=f"/site/{site}/post/{file_name}?saved=1", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url=redirect_url, status_code=status.HTTP_303_SEE_OTHER)

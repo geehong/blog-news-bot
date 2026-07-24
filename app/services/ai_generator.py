@@ -59,14 +59,14 @@ class AIGenerator:
         return AIGenerator._generate(settings, prompt)
 
     @staticmethod
-    def generate_blog_post(settings, news_items: List[Dict[str, str]]) -> str:
+    def generate_blog_post(settings, news_items: List[Dict[str, str]], provider: str = "gemini") -> str:
         """여러 기사를 하나로 종합한 트렌드 블로그 포스트를 생성합니다 (머지)."""
         news_text = ""
         for idx, item in enumerate(news_items, 1):
             news_text += f"{idx}. 제목: {item['title']}\n   링크: {item['link']}\n   날짜: {item['pubDate']}\n\n"
 
         prompt = settings.PROMPT_TEMPLATE.replace("{news_text}", news_text).replace("{tone}", settings.TONE)
-        return AIGenerator._generate(settings, prompt)
+        return AIGenerator.generate(settings, prompt, provider=provider)
 
     @staticmethod
     def generate_single_blog_post(settings, item: Dict[str, str], provider: str = "gemini") -> str:
@@ -77,12 +77,12 @@ class AIGenerator:
         return AIGenerator.generate(settings, prompt, provider=provider)
 
     @staticmethod
-    def generate_news_brief(settings, item: Dict[str, str]) -> str:
+    def generate_news_brief(settings, item: Dict[str, str], provider: str = "gemini") -> str:
         """기사 1건을 개별 뉴스 단신 포스트로 가공합니다."""
         news_text = f"1. 제목: {item['title']}\n   링크: {item['link']}\n   날짜: {item.get('pubDate', '')}\n\n"
         template = settings.NEWS_PROMPT_TEMPLATE
         prompt = template.replace("{news_text}", news_text).replace("{tone}", settings.TONE).replace("{title}", item['title']).replace("{link}", item['link']).replace("{pubDate}", item.get('pubDate', ''))
-        return AIGenerator._generate(settings, prompt)
+        return AIGenerator.generate(settings, prompt, provider=provider)
 
     @staticmethod
     def classify_content_types(settings, titles: List[str]) -> List[Optional[str]]:

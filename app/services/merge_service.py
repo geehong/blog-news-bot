@@ -11,7 +11,7 @@ from app.services import article_store
 from app.utils.slugify import slugify
 
 
-def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, post_status: str = 'draft') -> Optional[str]:
+def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, post_status: str = 'draft', provider: str = 'gemini') -> Optional[str]:
     """선택/클러스터링된 기사 목록을 AI로 하나의 머지글로 가공합니다.
 
     새로 만들어지는 머지 결과는 아직 워드프레스 액션(임시저장/발행)을 정하지 않았으므로
@@ -55,9 +55,9 @@ def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, po
         for idx, item in enumerate(news_items, 1):
             news_text += f"{idx}. 제목: {item['title']}\n   링크: {item['link']}\n   날짜: {item['pubDate']}\n\n"
         prompt = settings.NEWS_PROMPT_TEMPLATE.replace("{news_text}", news_text).replace("{tone}", settings.TONE)
-        blog_content = AIGenerator._generate(settings, prompt)
+        blog_content = AIGenerator.generate(settings, prompt, provider=provider)
     else:
-        blog_content = AIGenerator.generate_blog_post(settings, news_items)
+        blog_content = AIGenerator.generate_blog_post(settings, news_items, provider=provider)
 
     title_match = re.search(r'^#\s+(.+)$', blog_content, re.MULTILINE)
     post_title = title_match.group(1) if title_match else f"{site} 트렌드 - {datetime.now().strftime('%Y-%m-%d')}"
