@@ -20,15 +20,20 @@ def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, po
 
     선택 항목 중 이미 다른 원문들을 품은 결과물(예: 이전에 머지된 글, sources를 가진 레코드)이
     섞여 있으면, 그 안의 원문들을 펼쳐서(flatten) AI 생성 재료로 사용합니다 — 그룹 레코드 자체는
-    최상위에 link/title이 없어서 그대로 쓰면 에러가 나기 때문."""
+    최상위에 link/title이 없어서 그대로 쓰면 에러가 나기 때문.
+
+    'link'가 있으면(원문 기사) 그대로 쓰고, 없으면(그룹/결과물 레코드) sources를 펼쳐 씁니다.
+    sources가 []인 오래된 결과물 레코드(link도 sources도 없음)는 병합 재료로 쓸 수 없으므로
+    건너뜁니다 — 예전엔 `a.get('sources')`의 진위 판정만 썼는데, sources가 존재하지만 빈 리스트인
+    레코드가 else 분기로 빠져 link 없는 그룹 레코드 자체가 그대로 들어가 KeyError('link')가 났었음."""
     top_level_ids = [a['id'] for a in articles]
 
     flat_sources: List[Dict] = []
     for a in articles:
-        if a.get('sources'):
-            flat_sources.extend(a['sources'])
-        else:
+        if a.get('link'):
             flat_sources.append(a)
+        elif a.get('sources'):
+            flat_sources.extend(a['sources'])
 
     # 겹침 실행 등으로 이미 머지 완료 처리된 원문 링크가 다시 들어오면 걸러냄 — AI 호출/업로드
     # 전에 확인해서, 이미 끝난 작업을 또 하느라 API를 낭비하거나 중복 글을 만들지 않도록 함
