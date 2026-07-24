@@ -20,13 +20,13 @@ class WPPublisher:
         headers = WPPublisher._auth_headers(settings)
         base_url = f"{settings.WP_URL}/wp-json/wp/v2/categories"
 
-        search_resp = requests.get(base_url, headers=headers, params={'search': category_name})
+        search_resp = requests.get(base_url, headers=headers, params={'search': category_name}, timeout=15)
         if search_resp.status_code == 200:
             for cat in search_resp.json():
                 if cat['name'].lower() == category_name.lower():
                     return cat['id']
 
-        create_resp = requests.post(base_url, headers=headers, json={'name': category_name})
+        create_resp = requests.post(base_url, headers=headers, json={'name': category_name}, timeout=15)
         if create_resp.status_code == 201:
             return create_resp.json()['id']
 
@@ -38,7 +38,7 @@ class WPPublisher:
         """워드프레스 글을 휴지통을 거치지 않고 완전히 삭제합니다 (복구 불가)."""
         headers = WPPublisher._auth_headers(settings)
         url = f"{settings.WP_URL}/wp-json/wp/v2/posts/{post_id}"
-        response = requests.delete(url, headers=headers, params={'force': 'true'})
+        response = requests.delete(url, headers=headers, params={'force': 'true'}, timeout=15)
         if response.status_code == 200:
             print(f"🗑️ 워드프레스 글(#{post_id}) 삭제 완료")
             return True
@@ -72,7 +72,7 @@ class WPPublisher:
                 data['categories'] = [category_id]
 
         print(f"[{settings.SITE}] 워드프레스({settings.WP_URL})에 임시글('{title}') 업로드 시도 중...")
-        response = requests.post(url, headers=headers, json=data)
+        response = requests.post(url, headers=headers, json=data, timeout=15)
 
         if response.status_code == 201:
             post_info = response.json()
@@ -103,7 +103,7 @@ class WPPublisher:
             data['slug'] = slug
 
         print(f"[{settings.SITE}] 워드프레스 글(#{post_id}) 수정 시도 중...")
-        response = requests.post(url, headers=headers, json=data)
+        response = requests.post(url, headers=headers, json=data, timeout=15)
 
         if response.status_code == 200:
             print(f"✅ 워드프레스 글(#{post_id}) 수정 완료!")
@@ -132,7 +132,7 @@ class WPPublisher:
                 'per_page': len(chunk)
             }
             try:
-                response = requests.get(url, headers=headers, params=params)
+                response = requests.get(url, headers=headers, params=params, timeout=15)
                 if response.status_code == 200:
                     found_posts = response.json()
                     found_ids = set()

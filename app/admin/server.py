@@ -18,7 +18,7 @@ import markdown
 from app.core.config import list_sites, load_site_config, save_site_config, get_settings, ENV_PATH
 from app.services import article_store
 from app.services.merge_service import merge_and_publish
-from app.services.publish_service import publish_individual, delete_article_group, delete_articles_permanently_with_cleanup, publish_custom, publish_editor_post
+from app.services.publish_service import publish_individual, delete_articles_permanently_with_cleanup, publish_custom, publish_editor_post
 from app.services.ai_generator import AIGenerator
 from dotenv import dotenv_values
 
@@ -71,10 +71,10 @@ def edit_site(request: Request, site: str, user: str = Depends(require_login)):
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="사이트를 찾을 수 없습니다.")
 
-    from app.core.config import DEFAULT_BLOG_PROMPT_TEMPLATE, DEFAULT_NEWS_PROMPT_TEMPLATE
+    settings = get_settings(site)
     keywords_text = "\n".join(config.get("keywords", []))
-    blog_prompt = config.get("prompt_template") or config.get("blog_prompt_template") or DEFAULT_BLOG_PROMPT_TEMPLATE
-    news_prompt = config.get("news_prompt_template") or DEFAULT_NEWS_PROMPT_TEMPLATE
+    blog_prompt = config.get("prompt_template") or config.get("blog_prompt_template") or settings.PROMPT_TEMPLATE
+    news_prompt = config.get("news_prompt_template") or settings.NEWS_PROMPT_TEMPLATE
 
     return render(
         request,
@@ -121,6 +121,8 @@ def save_site(
     config["news_prompt_template"] = news_prompt_template
 
     save_site_config(site, config)
+    return RedirectResponse(url=f"/site/{site}?saved=1", status_code=status.HTTP_303_SEE_OTHER)
+
 
 def _get_article_char_count(site: str, file_name: str) -> int:
     """마크다운 파일에서 본문 순수 글자 수를 계산합니다."""
@@ -157,7 +159,6 @@ def list_articles(
     user: str = Depends(require_login)
 ):
     articles = article_store.load_articles(site)
-    articles = [a for a in articles if a.get('status') != 'deleted']
     grouped = article_store.group_for_display(articles)
 
     # display_title은 머지/처리 시점에 이미 JSON에 캐싱되어 있어 보통은 파일을 다시 열 필요가 없음.
@@ -241,7 +242,7 @@ def merge_selected(
 
     selected = article_store.get_by_ids(site, article_ids)
     try:
-        post_url = merge_and_publish(site, selected, dry_run=bool(dry_run), post_status=post_status, is_manual=True)
+        post_url = merge_and_publish(site, selected, dry_run=bool(dry_run), post_status=post_status)
     except Exception as e:
         return _redirect_to_articles(site, page, page_size, q, error=str(e))
 
@@ -729,11 +730,6 @@ def view_post_file(request: Request, site: str, file_name: str, user: str = Depe
     else:
         html_body = body_content
 
-    if not body_content.startswith("<div") and not body_content.startswith("<p") and not body_content.startswith("<h"):
-        html_body = markdown.markdown(body_content, extensions=['fenced_code', 'tables'])
-    else:
-        html_body = body_content
-
     return render(
         request,
         "post_file.html",
@@ -836,7 +832,7 @@ def save_post_file(
         if publish_status:
             current_action = "blog" if content_type == "blog" else "news"
         elif save_target == "wp_draft":
-            current_action = "draft"
+            current_action = "draft_blog" if content_type == "blog" else "draft_news"
         elif save_target == "local_only" and current_action == "unassigned":
             current_action = "unassigned"
 

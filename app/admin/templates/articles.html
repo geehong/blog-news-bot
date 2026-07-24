@@ -127,6 +127,8 @@
             <i class="bi bi-pencil-square me-1 text-primary"></i> Blog
           {% elif filter_type == 'publishing' or filter_type == 'published' %}
             <i class="bi bi-check2-circle me-1 text-success"></i> Publishing
+          {% elif filter_type == 'actioned' %}
+            <i class="bi bi-lightning-charge-fill me-1 text-purple"></i> Actioned
           {% elif filter_type == 'everything' %}
             <i class="bi bi-stack me-1"></i> Everything
           {% else %}
@@ -155,10 +157,15 @@
               <i class="bi bi-check2-circle me-2 text-success"></i> Publishing <small class="text-muted">(실제 공개 발행 완료)</small>
             </a>
           </li>
+          <li>
+            <a class="dropdown-item {{ 'active' if filter_type == 'actioned' else '' }}" href="/site/{{ site }}/articles?page=1&page_size={{ page_size }}&q={{ q }}&filter_type=actioned&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}">
+              <i class="bi bi-lightning-charge-fill me-2 text-purple"></i> Actioned <small class="text-muted">(머지/임시저장/발행 등 액션 완료)</small>
+            </a>
+          </li>
           <li><hr class="dropdown-divider"></li>
           <li>
             <a class="dropdown-item {{ 'active' if filter_type == 'everything' else '' }}" href="/site/{{ site }}/articles?page=1&page_size={{ page_size }}&q={{ q }}&filter_type=everything&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}">
-              <i class="bi bi-stack me-2"></i> Everything <small class="text-muted">(건너뜀 포함 전체 목록)</small>
+              <i class="bi bi-stack me-2"></i> Everything <small class="text-muted">(삭제 포함 전체 목록)</small>
             </a>
           </li>
         </ul>
@@ -290,23 +297,23 @@
           </td>
           <td class="text-secondary small">{{ a.updated_at[:16] if a.updated_at else a.collected_at[:16] }}</td>
           <td class="small">
-            {% if a.status == 'pending' %}
+            {% if a.status == 'collected' %}
             <span class="badge text-bg-warning-subtle text-warning-emphasis">대기</span>
             {% elif a.status == 'written' %}
             <span class="badge text-bg-info-subtle text-info-emphasis">작성글</span>
             {% else %}
-            <span class="badge badge-merge">머지</span>
+            <span class="badge badge-merge">AI생성</span>
             {% endif %}
           </td>
           <td class="small">
             {% if act == 'blog' %}
-            <span class="badge text-bg-primary-subtle text-primary border border-primary-subtle" title="블로그 스타일 포스트">블로깅</span>
+            <span class="badge text-bg-primary-subtle text-primary border border-primary-subtle" title="블로그 스타일 포스트로 실제 발행됨">블로깅</span>
             {% elif act == 'news' %}
-            <span class="badge text-bg-info-subtle text-info border border-info-subtle" title="뉴스 단신 포스트">단신발행</span>
-            {% elif act == 'draft' %}
+            <span class="badge text-bg-info-subtle text-info border border-info-subtle" title="뉴스 단신 포스트로 실제 발행됨">단신발행</span>
+            {% elif act == 'draft_blog' or act == 'draft_news' %}
             <span class="badge text-bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="워드프레스 임시글 저장">임시저장</span>
-            {% elif act == 'merge' %}
-            <span class="badge text-bg-purple-subtle text-purple border border-purple-subtle" title="사용자 수동 선택 주제 병합">수동머지</span>
+            {% elif act == 'merged' %}
+            <span class="badge text-bg-purple-subtle text-purple border border-purple-subtle" title="머지에 사용되어 다른 글로 합쳐진 원문">머지됨</span>
             {% else %}
             <span class="badge text-bg-light text-secondary border" title="워드프레스 작업 전 (로컬 보관)">작업전</span>
             {% endif %}
@@ -383,7 +390,7 @@
 </form>
 
 {% for a in articles %}
-{% if a.status != 'pending' and a.status != 'skipped' %}
+{% if a.status != 'collected' and a.status != 'skipped' %}
 <form id="delete-{{ a.id }}" method="post" action="/site/{{ site }}/articles/delete" style="display: none;">
   <input type="hidden" name="page" value="{{ page }}">
   <input type="hidden" name="page_size" value="{{ page_size }}">

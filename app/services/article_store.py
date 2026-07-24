@@ -163,7 +163,7 @@ def save_articles(site: str, articles: List[Dict]) -> None:
 
 
 def add_new_articles(site: str, items: List[Dict[str, str]]) -> List[Dict]:
-    """RSS에서 수집한 항목 중 아직 저장 안 된 것만 status='pending'으로 추가. 새로 추가된 항목 리스트 반환.
+    """RSS에서 수집한 항목 중 아직 저장 안 된 것만 status='collected'로 추가. 새로 추가된 항목 리스트 반환.
 
     현재 목록(articles_<site>.json)에 있는지뿐 아니라, 장기 보관 레지스트리(processed_urls_<site>.json)에도
     없는지 함께 확인함 — 이미 머지까지 끝난 뒤 목록에서 정리된 링크가 겹침 실행 등으로 다시
@@ -185,7 +185,7 @@ def add_new_articles(site: str, items: List[Dict[str, str]]) -> List[Dict]:
                 'link': item['link'],
                 'pubDate': item.get('pubDate', ''),
                 'collected_at': now,
-                'status': 'pending',
+                'status': 'collected',
                 'post_url': None,
                 'post_slug': None,
                 'content_type': None,
@@ -212,7 +212,7 @@ def get_by_ids(site: str, ids: List[str]) -> List[Dict]:
 
 
 def get_pending(site: str) -> List[Dict]:
-    return [a for a in load_articles(site) if a['status'] == 'pending']
+    return [a for a in load_articles(site) if a['status'] == 'collected']
 
 
 def set_content_types(site: str, id_to_type: Dict[str, Optional[str]]) -> None:
@@ -234,17 +234,23 @@ def mark_merged(
     publish_status: Optional[bool] = None,
     display_title: Optional[str] = None,
     post_slug: Optional[str] = None,
-    status: str = 'merged',
+    status: str = 'AiGeneration',
     sources_list: Optional[List[Dict]] = None,
+    keep_sources_visible: bool = False,
 ) -> None:
-    """선택된 원문(ids)들을 목록 최상위에서 제거하고, 그 원문들을 'sources'로 품은 발행
-    결과물 레코드 1개로 합쳐서 저장합니다 (여러 원문이 한 파일/글로 합쳐졌다고 각각을
-    최상위에 그대로 남겨두면 목록에 같은 글 제목이 N번씩 반복 표시되는 문제가 있었음).
+    """선택된 원문(ids)을 AI가 가공한 결과물 레코드 1개로 묶어 저장합니다.
 
     publish_status: 워드프레스에 실제로 공개 발행됐는지 여부 (True/False 둘뿐 — draft/trash/미확인은 모두 False).
     display_title: AI가 만든 실제 발행 제목 — 목록 렌더링 시 매번 .md 파일을 다시 열어 파싱하지 않도록 캐싱.
     post_slug: 워드프레스 REST 응답의 영문 slug (숫자 ID 대신 사람이 읽을 수 있는 식별자).
-    status: 'merged'(수집 원문을 처리) 또는 'written'(글작성 페이지에서 직접 작성).
+    status: 'AiGeneration'(수집 원문을 AI로 가공) 또는 'written'(글작성 페이지에서 직접 작성).
+    keep_sources_visible: True면(=여러 원문을 합치는 '머지') 사용된 원문들을 목록에서 지우지 않고
+        그대로 남겨둔 채 action_type만 'merged'로 갱신합니다 (나중에 어떤 원문이 어떤 글에 쓰였는지
+        목록에서 계속 확인 가능). False면(개별 블로그/뉴스 생성 등 1건→1건 변환) 기존처럼 원문을
+        제거하고 결과물 레코드로 대체합니다.
+
+    결과물 레코드는 file_name(없으면 ids) 기준 group_id로 upsert합니다 — 같은 글을 에디터에서
+    재저장할 때마다 새 레코드가 계속 append되어 동일 id가 중복되는 문제를 막기 위함.
 
     content_type은 원문(sources) 안에 묻혀있지 않고 이 레코드 자체의 컬럼으로 저장함 — 목록의
     News/Blog 필터와 뱃지가 어떤 버튼으로 처리했는지(action_type)가 아니라 실제 만들어진 글의
@@ -257,21 +263,32 @@ def mark_merged(
             sources = sources_list
         else:
             sources = [a for a in articles if a['id'] in id_set]
-        remaining = [a for a in articles if a['id'] not in id_set]
         now = datetime.now().isoformat()
+
+        if keep_sources_visible:
+            remaining = []
+            for a in articles:
+                if a['id'] in id_set:
+                    a['action_type'] = 'merged'
+                    a['updated_at'] = now
+                    a.setdefault('edit_history', []).append({'at': now, 'action': 'merged'})
+                remaining.append(a)
+        else:
+            remaining = [a for a in articles if a['id'] not in id_set]
+
         group_id = hashlib.sha1((file_name or '|'.join(sorted(ids))).encode('utf-8')).hexdigest()[:12]
         collected_at = max((s['collected_at'] for s in sources), default=now)
         # 1차 원문들의 news/post 비율에 따라 2차 레코드의 content_type을 news 또는 blog로 부여
-        if action_type == 'news':
+        if action_type in ('news', 'draft_news'):
             content_type = 'news'
-        elif action_type == 'blog':
+        elif action_type in ('blog', 'draft_blog'):
             content_type = 'blog'
         else:
             news_count = sum(1 for s in sources if s.get('content_type') == 'news')
             post_count = sum(1 for s in sources if s.get('content_type') in ('post', 'blog'))
             content_type = 'news' if news_count >= post_count else 'blog'
 
-        remaining.append({
+        result_record = {
             'id': group_id,
             'display_title': display_title,
             'status': status,
@@ -285,7 +302,14 @@ def mark_merged(
             'collected_at': collected_at,
             'processed_at': now,
             'updated_at': now,
-        })
+        }
+
+        existing_idx = next((i for i, a in enumerate(remaining) if a['id'] == group_id), None)
+        if existing_idx is not None:
+            remaining[existing_idx] = result_record
+        else:
+            remaining.append(result_record)
+
         save_articles(site, remaining)
 
 
@@ -295,35 +319,51 @@ def get_by_id(site: str, article_id: str) -> Optional[Dict]:
 
 def reset_to_pending(site: str, article_id: str) -> None:
     """발행 결과(워드프레스 글/로컬 파일)를 삭제한 뒤, 그 안에 있던 원문들을 각각 개별
-    대기중(pending) 레코드로 되돌려 목록 최상위에 다시 풀어놓습니다."""
+    대기중(collected) 레코드로 되돌립니다. 머지로 소모되어 이미 목록에 별도 행으로 남아있던
+    원문(action_type='merged')은 그 행을 그대로 되돌리고, 1건→1건 처리라 목록에서 사라졌던
+    원문은 새 행으로 다시 풀어놓습니다 (중복 행 생성 방지)."""
     with _locked(site):
         articles = load_articles(site)
         target = next((a for a in articles if a['id'] == article_id), None)
         if not target:
             return
         now = datetime.now().isoformat()
-        
+
         # 대상 발행 완료 글의 status를 'deleted'로 표시하여 보관
         target['status'] = 'deleted'
         target['updated_at'] = now
-        
+
         # 중복 방지 플래그 해제
         links_to_unmark = [s['link'] for s in target.get('sources', []) if s.get('link')]
         unmark_links_merged(site, links_to_unmark)
-        
-        # 원문들을 대기중(pending) 상태로 목록에 다시 추가
+
+        existing_by_id = {a['id']: a for a in articles}
         for s in target.get('sources', []):
-            s = dict(s)
-            s['status'] = 'pending'
-            s['post_url'] = None
-            s['post_slug'] = None
-            s['file_name'] = None
-            s['display_title'] = None
-            s['publish_status'] = False
-            s.pop('action_type', None)
-            s.pop('processed_at', None)
-            s['updated_at'] = now
-            articles.append(s)
+            existing = existing_by_id.get(s['id'])
+            if existing is not None and existing is not target:
+                # 머지로 소모되어 이미 목록에 남아있던 원문 행 — 그 행을 대기중으로 되돌림
+                existing['status'] = 'collected'
+                existing['action_type'] = 'unassigned'
+                existing['post_url'] = None
+                existing['post_slug'] = None
+                existing['file_name'] = None
+                existing['display_title'] = None
+                existing['publish_status'] = False
+                existing.pop('processed_at', None)
+                existing['updated_at'] = now
+            else:
+                # 1건→1건 처리라 목록에서 사라졌던 원문 — 새 행으로 다시 풀어놓음
+                s = dict(s)
+                s['status'] = 'collected'
+                s['post_url'] = None
+                s['post_slug'] = None
+                s['file_name'] = None
+                s['display_title'] = None
+                s['publish_status'] = False
+                s['action_type'] = 'unassigned'
+                s.pop('processed_at', None)
+                s['updated_at'] = now
+                articles.append(s)
         save_articles(site, articles)
 
 
@@ -348,8 +388,8 @@ def delete_articles_permanently(site: str, article_ids: List[str]) -> int:
                         links_to_unmark.append(s['link'])
                 unmark_links_merged(site, links_to_unmark)
                 
-                if a.get('status') == 'merged':
-                    # status가 'merged'인 글은 삭제하지 않고 status만 'deleted'로 변경
+                if a.get('status') == 'AiGeneration':
+                    # status가 'AiGeneration'인 글은 삭제하지 않고 status만 'deleted'로 변경
                     a['status'] = 'deleted'
                     a['updated_at'] = now
                     remaining.append(a)
@@ -366,7 +406,7 @@ def discard_pending(site: str) -> int:
         count = 0
         now = datetime.now().isoformat()
         for a in articles:
-            if a['status'] == 'pending':
+            if a['status'] == 'collected':
                 a['status'] = 'skipped'
                 a['processed_at'] = now
                 a['updated_at'] = now
@@ -420,23 +460,28 @@ def paginate(
     key_fn = _SORT_KEYS.get(sort_by, _SORT_KEYS['date'])
     ordered = sorted(articles, key=key_fn, reverse=(sort_dir != 'asc'))
 
-    def _not_published(a: Dict) -> bool:
-        # publish_status는 True/False 둘뿐 — 공개 발행된 게 아니면 전부 여기 포함(대기/머지/작성글 무관)
-        return a.get('publish_status') is not True
+    def _not_deleted(a: Dict) -> bool:
+        return a.get('status') != 'deleted'
+
+    def _unactioned(a: Dict) -> bool:
+        # action_type이 'unassigned'인 것 = 관리툴에서 아직 아무 액션(머지/블로깅/단신발행/임시저장)도
+        # 취하지 않은 상태. 머지는 됐지만 WP 액션을 아직 안 정한 초안도 여기 포함됨(의도된 동작).
+        return a.get('action_type', 'unassigned') == 'unassigned'
 
     if filter_type == "all" or not filter_type:
-        ordered = [a for a in ordered if _not_published(a)]
+        ordered = [a for a in ordered if _not_deleted(a) and _unactioned(a)]
     elif filter_type == "news":
-        # content_type은 대기중 원문이든(수집 시 AI 분류) 처리된 글이든(mark_merged가 action_type
-        # 기준으로 채움) 항상 레코드 자체의 컬럼이라, 어떤 버튼으로 처리했는지와 무관하게 이것만 보면 됨
-        ordered = [a for a in ordered if _not_published(a) and a.get('content_type') == 'news']
+        ordered = [a for a in ordered if _not_deleted(a) and _unactioned(a) and a.get('content_type') == 'news']
     elif filter_type == "blog":
-        ordered = [a for a in ordered if _not_published(a) and a.get('content_type') in ('post', 'blog')]
+        ordered = [a for a in ordered if _not_deleted(a) and _unactioned(a) and a.get('content_type') in ('post', 'blog')]
     elif filter_type in ("publishing", "published"):
-        # Publishing: 워드프레스에 실제로 공개 발행된 글만
-        ordered = [a for a in ordered if a.get('publish_status') is True]
+        # Publishing: 워드프레스에 실제로 공개 발행된 글만 (삭제/취소된 건 제외)
+        ordered = [a for a in ordered if _not_deleted(a) and a.get('publish_status') is True]
+    elif filter_type == "actioned":
+        # Actioned: 머지에 사용됐거나(merged), 임시저장/발행 등 관리툴에서 뭔가 액션을 취한 것
+        ordered = [a for a in ordered if _not_deleted(a) and not _unactioned(a)]
     elif filter_type == "everything":
-        # Everything: 미발행 + 발행 포함 모든 전체 목록
+        # Everything: deleted 포함 전체 목록, 필터 없음
         pass
 
     if q and q.strip():

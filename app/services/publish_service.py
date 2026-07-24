@@ -9,7 +9,6 @@ from app.core.config import get_settings
 from app.services.ai_generator import AIGenerator
 from app.services.wp_publisher import WPPublisher
 from app.services import article_store
-from app.services.merge_service import _build_reference_links
 from app.utils.slugify import slugify
 
 GENERATORS = {
@@ -72,9 +71,13 @@ def publish_individual(site: str, articles: List[Dict], action_type: str, dry_ru
                 sources_to_save = article.get('sources')
                 if not sources_to_save:
                     sources_to_save = [article]
+                # 실제 발행됐을 때만 news/blog, 임시저장이면 draft_news/draft_blog — action_type과
+                # publish_status가 항상 같이 맞아떨어지게 함 (하나가 발행을 뜻하면 나머지도 그래야 함)
+                is_published = (post_status == 'publish')
+                final_action_type = action_type if is_published else f"draft_{action_type}"
                 article_store.mark_merged(
                     site, [article['id']],
-                    post_url=post_url, file_name=file_name, action_type=action_type, publish_status=(post_status == 'publish'),
+                    post_url=post_url, file_name=file_name, action_type=final_action_type, publish_status=is_published,
                     display_title=post_title, post_slug=post_slug,
                     sources_list=sources_to_save,
                 )
@@ -121,7 +124,7 @@ def get_wp_post_id(settings, record: Dict) -> Optional[int]:
             'status': 'publish,draft,trash,private,pending,future'
         }
         try:
-            resp = requests.get(url, headers=headers, params=params)
+            resp = requests.get(url, headers=headers, params=params, timeout=15)
             if resp.status_code == 200:
                 posts = resp.json()
                 if posts:
@@ -130,27 +133,6 @@ def get_wp_post_id(settings, record: Dict) -> Optional[int]:
             print(f"⚠️ 워드프레스 슬러그('{slug}')로 글 ID 조회 실패: {e}")
 
     return None
-
-
-def delete_article_group(site: str, article_ids: List[str]) -> None:
-    """발행된 결과물(워드프레스 임시글+로컬 백업 파일)을 삭제하고, 그 결과물에 품여있던
-    원문 기사 전체를 대기중 상태로 되돌립니다. 발행 결과물은 원문들을 'sources'로 품은
-    레코드 1건으로 저장되므로 id 1개만 넘기면 됨 — 나머지는 reset_to_pending이 알아서 펼침."""
-    if not article_ids:
-        raise ValueError("삭제할 기사가 없습니다.")
-
-    record = article_store.get_by_id(site, article_ids[0])
-    if not record:
-        raise ValueError("기사를 찾을 수 없습니다.")
-
-    settings = get_settings(site)
-
-    post_id = get_wp_post_id(settings, record)
-    if post_id:
-        WPPublisher.delete_post(settings, post_id)
-
-    # 로컬 백업 마크다운 파일(.md)은 디스크에 안전 보존합니다 (삭제 안 함)
-    article_store.reset_to_pending(site, article_ids[0])
 
 
 def delete_articles_permanently_with_cleanup(site: str, article_ids: List[str]) -> int:
@@ -254,8 +236,8 @@ def sync_with_wordpress(site: str) -> int:
     settings = get_settings(site)
     articles = article_store.load_articles(site)
 
-    # post_url 이 있고 status 가 'merged' 거나 action_type 이 있는 글들을 필터링
-    merged_articles = [a for a in articles if a.get('post_url') and a.get('status') == 'merged']
+    # post_url 이 있고 status 가 'AiGeneration' 인 글들을 필터링
+    merged_articles = [a for a in articles if a.get('post_url') and a.get('status') == 'AiGeneration']
     if not merged_articles:
         return 0
 

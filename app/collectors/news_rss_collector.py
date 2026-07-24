@@ -10,7 +10,7 @@ class NewsRSSCollector:
         rss_url = f"https://news.google.com/rss/search?q={encoded_query}&hl={hl}&gl={gl}&ceid={ceid}"
 
         try:
-            response = requests.get(rss_url)
+            response = requests.get(rss_url, timeout=15)
             response.raise_for_status()
             root = ET.fromstring(response.content)
 

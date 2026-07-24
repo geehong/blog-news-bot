@@ -11,15 +11,12 @@ from app.services import article_store
 from app.utils.slugify import slugify
 
 
-def _build_reference_links(articles: List[Dict]) -> str:
-    lines = ["\n\n---\n### 참고 링크\n"]
-    for i, a in enumerate(articles, 1):
-        lines.append(f"{i}. [{a['title']}]({a['link']})")
-    return "\n".join(lines) + "\n"
+def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, post_status: str = 'draft') -> Optional[str]:
+    """선택/클러스터링된 기사 목록을 AI로 하나의 머지글로 가공합니다.
 
-
-def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, post_status: str = 'draft', is_manual: bool = False) -> Optional[str]:
-    """선택/클러스터링된 기사 목록을 AI로 하나의 머지글로 가공합니다."""
+    새로 만들어지는 머지 결과는 아직 워드프레스 액션(임시저장/발행)을 정하지 않았으므로
+    action_type='unassigned'로 시작합니다. 머지에 사용된 원문들은 목록에서 지워지지 않고
+    action_type='merged'로 표시된 채 그대로 남습니다 (keep_sources_visible=True)."""
     # 겹침 실행 등으로 이미 머지 완료 처리된 원문 링크가 다시 들어오면 걸러냄 — AI 호출/업로드
     # 전에 확인해서, 이미 끝난 작업을 또 하느라 API를 낭비하거나 중복 글을 만들지 않도록 함
     articles = [a for a in articles if not article_store.is_already_merged_link(site, a['link'])]
@@ -27,7 +24,6 @@ def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, po
         return None
 
     settings = get_settings(site)  # 요청마다 새로 로드 — 다른 사이트 설정과 섞이지 않도록 함
-    action_type = "merge" if is_manual else "unassigned"
 
     # 1차 수집 시 판별된 content_type('news' vs 'post'/'blog')을 반영
     # 머지 대상 기사 중 'news' 비율이 높거나 news가 지정되어 있으면 뉴스 단신 포맷 적용
@@ -76,11 +72,13 @@ def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, po
         f.write(frontmatter + blog_content)
 
     if dry_run:
+        # 로컬 저장만 하고 워드프레스 액션은 아직 안 정했으므로 작업전(unassigned)
         article_store.mark_merged(
             site, [a['id'] for a in articles],
             post_url=None, file_name=file_name, publish_status=False,
             display_title=post_title, post_slug=None,
-            sources_list=articles, action_type=action_type
+            sources_list=articles, action_type="unassigned",
+            keep_sources_visible=True,
         )
         article_store.mark_links_merged(site, [a['link'] for a in articles])
         return None
@@ -88,11 +86,16 @@ def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, po
     slug = slugify(articles[0]['title'], fallback=f"{site}-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
     post_url, post_slug = WPPublisher.upload_draft(settings, post_title, blog_content, post_status=post_status, slug=slug)
     if post_url:
+        # 실제 발행됐을 때만 news/blog, 임시저장이면 draft_news/draft_blog — action_type과
+        # publish_status가 항상 같이 맞아떨어지게 함
+        is_published = (post_status == 'publish')
+        final_action_type = effective_format if is_published else f"draft_{effective_format}"
         article_store.mark_merged(
             site, [a['id'] for a in articles],
-            post_url=post_url, file_name=file_name, publish_status=(post_status == 'publish'),
+            post_url=post_url, file_name=file_name, publish_status=is_published,
             display_title=post_title, post_slug=post_slug,
-            sources_list=articles, action_type=action_type
+            sources_list=articles, action_type=final_action_type,
+            keep_sources_visible=True,
         )
         article_store.mark_links_merged(site, [a['link'] for a in articles])
     return post_url
