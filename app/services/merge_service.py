@@ -39,7 +39,10 @@ def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, po
     # 전에 확인해서, 이미 끝난 작업을 또 하느라 API를 낭비하거나 중복 글을 만들지 않도록 함
     flat_sources = [a for a in flat_sources if not article_store.is_already_merged_link(site, a['link'])]
     if not flat_sources:
-        return None
+        # 조용히 None을 반환하면 호출부(서버 라우트/크론)가 예외가 안 났다는 이유만으로 "성공"으로
+        # 오인해 실제로는 아무것도 안 만들어졌는데 성공 메시지를 띄우는 문제가 있었음 — 예외로
+        # 명확히 실패 사유를 알림.
+        raise ValueError("선택한 원문이 이미 다른 글에 사용되어 병합할 내용이 없습니다")
 
     settings = get_settings(site)  # 요청마다 새로 로드 — 다른 사이트 설정과 섞이지 않도록 함
 
