@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 135 42" width="135" height="42">
+  <defs>
+    <linearGradient id="cubeBlueFront" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2563eb"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient>
+    <linearGradient id="cubeBlueTop" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#60a5fa"/><stop offset="100%" stop-color="#3b82f6"/></linearGradient>
+    <linearGradient id="cubeBlueSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#1e40af"/><stop offset="100%" stop-color="#1e3a8a"/></linearGradient>
+
+    <linearGradient id="cubeRedFront" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ef4444"/><stop offset="100%" stop-color="#dc2626"/></linearGradient>
+    <linearGradient id="cubeRedTop" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#fca5a5"/><stop offset="100%" stop-color="#f87171"/></linearGradient>
+    <linearGradient id="cubeRedSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b91c1c"/><stop offset="100%" stop-color="#991b1b"/></linearGradient>
+
+    <linearGradient id="cubeOrangeFront" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f97316"/><stop offset="100%" stop-color="#ea580c"/></linearGradient>
+    <linearGradient id="cubeOrangeTop" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#ffedd5"/><stop offset="100%" stop-color="#fb923c"/></linearGradient>
+    <linearGradient id="cubeOrangeSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#c2410c"/><stop offset="100%" stop-color="#9a3412"/></linearGradient>
+
+    <linearGradient id="cubeGreenFront" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#10b981"/><stop offset="100%" stop-color="#059669"/></linearGradient>
+    <linearGradient id="cubeGreenTop" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#a7f3d0"/><stop offset="100%" stop-color="#34d399"/></linearGradient>
+    <linearGradient id="cubeGreenSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#047857"/><stop offset="100%" stop-color="#065f46"/></linearGradient>
+
+    <filter id="cubeDropShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="1" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+
+  <g filter="url(#cubeDropShadow)">
+    <!-- Cube 1: N (Blue) -->
+    <g transform="translate(2, 6)">
+      <path d="M 5 0 L 26 0 L 21 5 L 0 5 Z" fill="url(#cubeBlueTop)"/>
+      <path d="M 21 5 L 26 0 L 26 24 L 21 29 Z" fill="url(#cubeBlueSide)"/>
+      <rect x="0" y="5" width="21" height="24" rx="2" fill="url(#cubeBlueFront)"/>
+      <text x="10.5" y="23" font-family="'Impact', 'Arial Black', sans-serif" font-size="19" font-weight="900" fill="#ffffff" text-anchor="middle">N</text>
+    </g>
+
+    <!-- Cube 2: E (Red) -->
+    <g transform="translate(32, 6)">
+      <path d="M 5 0 L 26 0 L 21 5 L 0 5 Z" fill="url(#cubeRedTop)"/>
+      <path d="M 21 5 L 26 0 L 26 24 L 21 29 Z" fill="url(#cubeRedSide)"/>
+      <rect x="0" y="5" width="21" height="24" rx="2" fill="url(#cubeRedFront)"/>
+      <text x="10.5" y="23" font-family="'Impact', 'Arial Black', sans-serif" font-size="19" font-weight="900" fill="#ffffff" text-anchor="middle">E</text>
+    </g>
+
+    <!-- Cube 3: W (Orange Tilted) -->
+    <g transform="translate(62, 1) rotate(14 10 15)">
+      <path d="M 5 0 L 26 0 L 21 5 L 0 5 Z" fill="url(#cubeOrangeTop)"/>
+      <path d="M 21 5 L 26 0 L 26 24 L 21 29 Z" fill="url(#cubeOrangeSide)"/>
+      <rect x="0" y="5" width="21" height="24" rx="2" fill="url(#cubeOrangeFront)"/>
+      <text x="10.5" y="23" font-family="'Impact', 'Arial Black', sans-serif" font-size="19" font-weight="900" fill="#ffffff" text-anchor="middle">W</text>
+    </g>
+
+    <!-- Cube 4: S (Green) -->
+    <g transform="translate(96, 6)">
+      <path d="M 5 0 L 26 0 L 21 5 L 0 5 Z" fill="url(#cubeGreenTop)"/>
+      <path d="M 21 5 L 26 0 L 26 24 L 21 29 Z" fill="url(#cubeGreenSide)"/>
+      <rect x="0" y="5" width="21" height="24" rx="2" fill="url(#cubeGreenFront)"/>
+      <text x="10.5" y="23" font-family="'Impact', 'Arial Black', sans-serif" font-size="19" font-weight="900" fill="#ffffff" text-anchor="middle">S</text>
+    </g>
+  </g>
+</svg>

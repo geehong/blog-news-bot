@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 42" width="130" height="42">
+  <defs>
+    <linearGradient id="blueFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="blueSide" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0369a1"/>
+      <stop offset="100%" stop-color="#075985"/>
+    </linearGradient>
+    <radialGradient id="globeGrad" cx="35%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="25%" stop-color="#7dd3fc"/>
+      <stop offset="70%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#0c4a6e"/>
+    </radialGradient>
+    <filter id="shadow3d" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="1" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+
+  <g filter="url(#shadow3d)">
+    <!-- B -->
+    <text x="2" y="32" font-family="'Impact', 'Arial Black', sans-serif" font-size="34" font-weight="900" fill="url(#blueSide)" dx="2" dy="2">B</text>
+    <text x="2" y="32" font-family="'Impact', 'Arial Black', sans-serif" font-size="34" font-weight="900" fill="url(#blueFront)">B</text>
+
+    <!-- L -->
+    <text x="24" y="32" font-family="'Impact', 'Arial Black', sans-serif" font-size="34" font-weight="900" fill="url(#blueSide)" dx="2" dy="2">L</text>
+    <text x="24" y="32" font-family="'Impact', 'Arial Black', sans-serif" font-size="34" font-weight="900" fill="url(#blueFront)">L</text>
+
+    <!-- O (3D Globe) -->
+    <g transform="translate(60, 21)">
+      <circle cx="0" cy="0" r="14" fill="url(#globeGrad)"/>
+      <path d="M-6,-5 Q-3,-10 2,-8 Q8,-6 6,-1 Q10,3 5,6 Q0,10 -5,6 Q-11,3 -6,-5 Z" fill="#ffffff" opacity="0.9"/>
+      <path d="M-3,8 Q2,11 6,9 Q3,13 -2,12 Z" fill="#ffffff" opacity="0.85"/>
+      <ellipse cx="-4" cy="-5" rx="5" ry="2.5" fill="#ffffff" opacity="0.6" transform="rotate(-30 -4 -5)"/>
+      <circle cx="0" cy="0" r="14" fill="none" stroke="#0284c7" stroke-width="0.8" opacity="0.4"/>
+    </g>
+
+    <!-- G -->
+    <text x="78" y="32" font-family="'Impact', 'Arial Black', sans-serif" font-size="34" font-weight="900" fill="url(#blueSide)" dx="2" dy="2">G</text>
+    <text x="78" y="32" font-family="'Impact', 'Arial Black', sans-serif" font-size="34" font-weight="900" fill="url(#blueFront)">G</text>
+  </g>
+</svg>

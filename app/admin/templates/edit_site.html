@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ site }} 설정 - blog-news-bot 관리{% endblock %}
+{% block content %}
+<h1 class="h4 mb-3">{{ site }} 설정</h1>
+
+{% if saved %}
+<div class="bnb-flash-ok">저장되었습니다.</div>
+{% endif %}
+
+<div class="bnb-card">
+  <div class="alert alert-light border small mb-4">
+    2차 가공(머지) 모델 폴백 순서 (읽기 전용): <strong>{{ models | join(' → ') }}</strong>
+  </div>
+
+  <form method="post" action="/site/{{ site }}">
+    <div class="mb-3">
+      <label class="form-label fw-semibold">수집 주기 (분)</label>
+      <div class="form-text mb-1">이 주기마다 전체 수집→가공→발행 사이클이 한 번 돕니다.</div>
+      <input class="form-control" type="number" name="schedule_interval_minutes" value="{{ schedule_interval_minutes }}" min="1" required>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label fw-semibold">키워드 1개당 수집 기사 수</label>
+      <input class="form-control" type="number" name="news_items_per_keyword" value="{{ news_items_per_keyword }}" min="1" required>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label fw-semibold">수집 키워드 (한 줄에 하나씩)</label>
+      <textarea class="form-control" name="keywords_text" rows="6">{{ keywords_text }}</textarea>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label fw-semibold">글 톤</label>
+      <input class="form-control" type="text" name="tone" value="{{ tone }}">
+    </div>
+
+    <div class="mb-4">
+      <label class="form-label fw-semibold">📝 심화 블로그용 프롬프트 템플릿 (NIH 논문 리서치 + 1,200자 이상 학술 포스트)</label>
+      <div class="form-text mb-1">{news_text}, {tone} 자리에 수집된 뉴스 목록과 글 톤이 자동으로 채워집니다.</div>
+      <textarea class="form-control font-monospace" name="prompt_template" rows="14">{{ prompt_template }}</textarea>
+    </div>
+
+    <div class="mb-4">
+      <label class="form-label fw-semibold">📰 팩트 중심 뉴스용 프롬프트 템플릿 (⚡ 3초 핵심 요약 + 팩트체크 + 출처 링크)</label>
+      <div class="form-text mb-1">{title}, {link}, {pubDate}, {news_text}, {tone} 자리가 자동으로 채워집니다.</div>
+      <textarea class="form-control font-monospace" name="news_prompt_template" rows="12">{{ news_prompt_template }}</textarea>
+    </div>
+
+    <button class="btn btn-bnb-primary" type="submit">저장</button>
+  </form>
+</div>
+{% endblock %}

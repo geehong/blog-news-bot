@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}blog-news-bot 관리{% endblock %}</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bnb-bg: #f4f5f7;
+    --bnb-card: #ffffff;
+    --bnb-border: #e8e9ed;
+    --bnb-accent: #4f46e5;
+    --bnb-accent-soft: #eef0ff;
+    --bnb-text: #1f2330;
+    --bnb-muted: #767c8c;
+    --bnb-sidebar-w: 250px;
+  }
+  * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+  body { background: var(--bnb-bg); color: var(--bnb-text); }
+
+  .bnb-shell { display: flex; min-height: 100vh; }
+
+  .bnb-sidebar {
+    width: var(--bnb-sidebar-w);
+    flex-shrink: 0;
+    background: var(--bnb-card);
+    border-right: 1px solid var(--bnb-border);
+    transition: margin-left .2s ease;
+    padding: 20px 14px;
+  }
+  .bnb-sidebar.collapsed { margin-left: calc(-1 * var(--bnb-sidebar-w)); }
+
+  .bnb-brand { display: flex; align-items: center; gap: 10px; padding: 6px 10px 20px; font-weight: 700; font-size: 15px; }
+
+  .bnb-nav-link {
+    display: block; padding: 10px 12px; border-radius: 10px; color: var(--bnb-text);
+    text-decoration: none; font-size: 14px; font-weight: 500; margin-bottom: 4px;
+    transition: background .15s ease, color .15s ease;
+  }
+  .bnb-nav-link:hover { background: var(--bnb-accent-soft); color: var(--bnb-accent); }
+  .bnb-nav-link.active { background: #e2e8f0; color: #1e293b; font-weight: 700; border: 1px solid #cbd5e1; }
+
+  .bnb-main { flex: 1; min-width: 0; }
+
+  .bnb-topbar {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 28px; background: var(--bnb-card); border-bottom: 1px solid var(--bnb-border);
+  }
+  .bnb-hamburger {
+    border: none; background: transparent; font-size: 18px; cursor: pointer; padding: 6px 8px; border-radius: 8px;
+    color: var(--bnb-muted);
+  }
+  .bnb-hamburger:hover { background: var(--bnb-accent-soft); color: var(--bnb-accent); }
+
+  .bnb-tabs { display: flex; gap: 6px; }
+  .bnb-tab {
+    padding: 8px 18px; border-radius: 10px; text-decoration: none; color: var(--bnb-muted);
+    font-weight: 600; font-size: 14px; transition: background .15s ease, color .15s ease;
+  }
+  .bnb-tab:hover { background: var(--bnb-accent-soft); color: var(--bnb-accent); }
+  .bnb-tab.active { background: #e2e8f0; color: #1e293b; font-weight: 700; border: 1px solid #cbd5e1; }
+
+  .bnb-content { padding: 28px 40px; max-width: 1600px; margin: 0 auto; }
+
+  .bnb-card {
+    background: var(--bnb-card); border: 1px solid var(--bnb-border); border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(20,20,43,.03), 0 8px 24px rgba(20,20,43,.04);
+    padding: 24px;
+  }
+
+  .bnb-flash-ok { background: #e9f9ef; color: #1a7f43; padding: 12px 16px; border-radius: 10px; margin-bottom: 18px; word-break: break-all; font-size: 14px; }
+  .bnb-flash-err { background: #fdedec; color: #c0392b; padding: 12px 16px; border-radius: 10px; margin-bottom: 18px; font-size: 14px; }
+
+  .btn-bnb-primary { background: var(--bnb-accent); border-color: var(--bnb-accent); color: #fff; }
+  .btn-bnb-primary:hover { background: #4338ca; border-color: #4338ca; color: #fff; }
+  .btn-bnb-primary:disabled { background: #e3e4ea; border-color: #e3e4ea; color: #9297a6; opacity: 1; }
+
+  .content-preview {
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    max-height: 420px;
+    overflow-y: auto;
+  }
+</style>
+{% block head %}{% endblock %}
+</head>
+<body>
+  <div class="bnb-shell">
+    <aside class="bnb-sidebar" id="bnbSidebar">
+      <div class="bnb-brand">📰 blog-news-bot</div>
+      <nav>
+        {% for s in sites %}
+        <a class="bnb-nav-link {{ 'active' if s == active_site else '' }}" href="/site/{{ s }}">{{ s }}</a>
+        {% endfor %}
+      </nav>
+    </aside>
+
+    <div class="bnb-main">
+      <div class="bnb-topbar">
+        <button class="bnb-hamburger" type="button" onclick="document.getElementById('bnbSidebar').classList.toggle('collapsed')">☰</button>
+        {% if active_site %}
+        <div class="bnb-tabs">
+          <a class="bnb-tab {{ 'active' if active_tab == 'articles' else '' }}" href="/site/{{ active_site }}/articles">목록</a>
+          <a class="bnb-tab {{ 'active' if active_tab == 'create' else '' }}" href="/site/{{ active_site }}/create">글작성</a>
+          <a class="bnb-tab {{ 'active' if active_tab == 'settings' else '' }}" href="/site/{{ active_site }}">설정</a>
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="bnb-content">
+        {% block content %}{% endblock %}
+      </div>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

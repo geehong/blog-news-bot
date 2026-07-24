@@ -1,0 +1,673 @@
+{% extends "base.html" %}
+{% block title %}{{ site }} 1차 글목록 - blog-news-bot 관리{% endblock %}
+{% block head %}
+<style>
+  .articles-table {
+    font-size: 13.5px;
+  }
+  .articles-table td, .articles-table th {
+    padding: 8px 10px;
+  }
+  .article-title-link {
+    text-decoration: none;
+    transition: color 0.15s ease;
+  }
+  .article-title-link.title-merge {
+    color: #2563eb; /* 파란색: 머지 */
+    font-weight: 500;
+  }
+  .article-title-link.title-blog {
+    color: #7c3aed; /* 퍼플/보라색: 블로깅 */
+    font-weight: 700;
+  }
+  .article-title-link.title-news {
+    color: #d97706; /* 앰버/주황색: 뉴스단신 */
+    font-weight: 500;
+  }
+  .article-title-link:hover {
+    color: #dc2626 !important;
+    text-decoration: underline !important;
+  }
+  .article-title-text {
+    color: #374151;
+    font-weight: 400;
+  }
+
+  /* 제목 유형 (BLOG/NEWS) 3D 이미지 뱃지: 마지막 글자 위 오버랩 & 45도 회전 애니메이션 */
+  @keyframes pulseZoomRotate {
+    0% {
+      transform: scale(0.12) rotate(0deg);
+      opacity: 0.2;
+    }
+    50% {
+      transform: scale(0.88) rotate(45deg);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(0.12) rotate(0deg);
+      opacity: 0.2;
+    }
+  }
+  .title-badge-img {
+    position: relative;
+    z-index: 10; /* 마지막 글자 레이어 상위에 배치 */
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: -10px; /* 제목 마지막 글자 위로 살짝 오버랩(겹침) */
+    margin-right: 4px;
+    pointer-events: none; /* 클릭 이벤트 통과 */
+    filter: drop-shadow(0 1px 3px rgba(0,0,0,0.3));
+    animation: pulseZoomRotate 2.4s infinite ease-in-out;
+    transform-origin: center center;
+  }
+  .title-badge-img.img-blog {
+    height: 14px;
+    width: auto;
+  }
+  .title-badge-img.img-news {
+    height: 15px;
+    width: auto;
+  }
+
+  /* 상태 배지 구별 커스텀 스타일 */
+  .badge-merge {
+    background-color: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+  }
+  .badge-blog {
+    background-color: #f5f3ff;
+    color: #6d28d9;
+    border: 1px solid #ddd6fe;
+  }
+  .badge-news {
+    background-color: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+  }
+
+  /* 내용 미리보기 부드러운 0.5s 슬라이드 토글 애니메이션 */
+  .content-preview-wrapper {
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-height 0.5s ease-in-out, opacity 0.5s ease-in-out, padding 0.5s ease-in-out;
+  }
+  .content-preview-wrapper.open {
+    max-height: 800px;
+    opacity: 1;
+  }
+</style>
+{% endblock %}
+{% block content %}
+<h1 class="h4 mb-3">{{ site }} 1차 수집 글목록 <span class="text-secondary fw-normal fs-6">(총 {{ total }}건)</span></h1>
+
+{% if merged_url %}
+<div class="bnb-flash-ok">완료: {{ merged_url }}</div>
+{% endif %}
+{% if error %}
+<div class="bnb-flash-err">오류: {{ error }}</div>
+{% endif %}
+
+<form id="articlesForm" method="post" action="/site/{{ site }}/merge">
+  <input type="hidden" name="page" value="{{ page }}">
+  <input type="hidden" name="page_size" value="{{ page_size }}">
+  <input type="hidden" name="q" value="{{ q }}">
+  <input type="hidden" name="post_status" id="postStatusInput" value="draft">
+  <input type="hidden" name="action_type" id="actionTypeInput" value="">
+
+  <div class="bnb-card mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <!-- Filter Dropdown (All, News, Blog, Publishing, Everything) -->
+      <div class="dropdown" data-bs-toggle="tooltip" data-bs-placement="top" title="목록 필터링 (All/News/Blog: 아직 공개 발행 안 됨(대기중+임시글), Publishing: 실제 공개 발행됨, Everything: 전체 목록)">
+        <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+          {% if filter_type == 'news' %}
+            <i class="bi bi-megaphone me-1 text-primary"></i> News
+          {% elif filter_type == 'blog' %}
+            <i class="bi bi-pencil-square me-1 text-primary"></i> Blog
+          {% elif filter_type == 'publishing' or filter_type == 'published' %}
+            <i class="bi bi-check2-circle me-1 text-success"></i> Publishing
+          {% elif filter_type == 'everything' %}
+            <i class="bi bi-stack me-1"></i> Everything
+          {% else %}
+            <i class="bi bi-grid-fill me-1"></i> All
+          {% endif %}
+        </button>
+        <ul class="dropdown-menu shadow">
+          <li>
+            <a class="dropdown-item {{ 'active' if not filter_type or filter_type == 'all' else '' }}" href="/site/{{ site }}/articles?page=1&page_size={{ page_size }}&q={{ q }}&filter_type=all&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}">
+              <i class="bi bi-grid-fill me-2"></i> All <small class="text-muted">(대기중 + 임시글, 공개발행 전)</small>
+            </a>
+          </li>
+          <li>
+            <a class="dropdown-item {{ 'active' if filter_type == 'blog' else '' }}" href="/site/{{ site }}/articles?page=1&page_size={{ page_size }}&q={{ q }}&filter_type=blog&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}">
+              <i class="bi bi-pencil-square me-2 text-primary"></i> Blog <small class="text-muted">(대기중 + 임시글, 블로그 유형)</small>
+            </a>
+          </li>
+          <li>
+            <a class="dropdown-item {{ 'active' if filter_type == 'news' else '' }}" href="/site/{{ site }}/articles?page=1&page_size={{ page_size }}&q={{ q }}&filter_type=news&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}">
+              <i class="bi bi-megaphone me-2 text-primary"></i> News <small class="text-muted">(대기중 + 임시글, 뉴스 유형)</small>
+            </a>
+          </li>
+          <li><hr class="dropdown-divider"></li>
+          <li>
+            <a class="dropdown-item {{ 'active' if filter_type == 'publishing' or filter_type == 'published' else '' }}" href="/site/{{ site }}/articles?page=1&page_size={{ page_size }}&q={{ q }}&filter_type=publishing&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}">
+              <i class="bi bi-check2-circle me-2 text-success"></i> Publishing <small class="text-muted">(실제 공개 발행 완료)</small>
+            </a>
+          </li>
+          <li><hr class="dropdown-divider"></li>
+          <li>
+            <a class="dropdown-item {{ 'active' if filter_type == 'everything' else '' }}" href="/site/{{ site }}/articles?page=1&page_size={{ page_size }}&q={{ q }}&filter_type=everything&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}">
+              <i class="bi bi-stack me-2"></i> Everything <small class="text-muted">(건너뜀 포함 전체 목록)</small>
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Merge Button Container with Tooltip -->
+      <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" title="선택한 기사 2개 이상을 하나로 합쳐서 통합 포스트로 생성합니다">
+        <button id="btnMerge" class="btn btn-bnb-primary" type="button" onclick="openPublishModal('merge')" disabled>
+          <i class="bi bi-link-45deg me-1"></i> Merge
+        </button>
+      </span>
+
+      <!-- Blog Button Container with Tooltip -->
+      <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" title="선택한 기사 각각을 NIH 학술 논문 리서치가 포함된 개별 블로그 포스트로 생성합니다">
+        <button id="btnBlog" class="btn btn-outline-primary" type="button" onclick="openPublishModal('blog')" disabled>
+          <i class="bi bi-pencil-square me-1"></i> Blog
+        </button>
+      </span>
+
+      <!-- News Button Container with Tooltip -->
+      <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" title="선택한 기사 각각을 ⚡ 3초 핵심 요약과 팩트체크가 포함된 개별 뉴스 단신 포스트로 생성합니다">
+        <button id="btnNews" class="btn btn-outline-primary" type="button" onclick="openPublishModal('news')" disabled>
+          <i class="bi bi-megaphone me-1"></i> News
+        </button>
+      </span>
+
+      <!-- Content Type Change Button Container -->
+      <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" title="선택한 기사들의 콘텐츠 유형(News ↔ Blog)을 일괄 변경합니다">
+        <button id="btnChangeType" class="btn btn-outline-secondary" type="button" onclick="openChangeTypeModal()" disabled>
+          <i class="bi bi-tags me-1"></i> 유형 변경
+        </button>
+      </span>
+
+      <div class="ms-auto d-flex align-items-center gap-2">
+        <!-- Trash Icon Button Container with Tooltip -->
+        <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" title="선택한 수집 기사들을 목록에서 완전히 삭제합니다">
+          <button type="button" id="btnDeleteSelected" class="btn btn-outline-danger" disabled onclick="deleteSelectedArticles()">
+            <i class="bi bi-trash-fill"></i>
+          </button>
+        </span>
+
+        <!-- Search Input -->
+        <div class="input-group input-group-sm" style="width: 240px;">
+          <input type="text" id="searchInput" class="form-control" value="{{ q }}" placeholder="제목 검색..." onkeydown="if(event.key==='Enter'){event.preventDefault();searchArticles();}">
+          <button class="btn btn-outline-secondary" type="button" onclick="searchArticles()"><i class="bi bi-search"></i></button>
+          {% if q %}
+          <a href="/site/{{ site }}/articles?page=1&page_size={{ page_size }}&filter_type={{ filter_type }}&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}" class="btn btn-outline-secondary" title="검색 초기화"><i class="bi bi-x-lg"></i></a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% set show_publish_col = filter_type in ('publishing', 'published', 'everything') %}
+  {% set next_title_dir = ('desc' if sort_dir == 'asc' else 'asc') if sort_by == 'title' else 'asc' %}
+  {% set next_date_dir = ('desc' if sort_dir == 'asc' else 'asc') if sort_by == 'date' else 'desc' %}
+  {% set base_qs = 'page_size=' ~ page_size ~ '&q=' ~ q ~ '&filter_type=' ~ filter_type %}
+  <div class="bnb-card p-0">
+    <table class="table align-middle mb-0 articles-table" style="table-layout: fixed;">
+      <thead>
+        <tr>
+          <th style="width: 34px;"><input type="checkbox" id="checkAll"></th>
+          <th style="width: 48px;">#</th>
+          <th>
+            <a class="text-decoration-none text-reset" href="/site/{{ site }}/articles?page=1&{{ base_qs }}&sort_by=title&sort_dir={{ next_title_dir }}" title="제목순 정렬">
+              제목 {% if sort_by == 'title' %}<i class="bi bi-caret-{{ 'up' if sort_dir == 'asc' else 'down' }}-fill small"></i>{% endif %}
+            </a>
+          </th>
+          <th style="width: 140px;">
+            <a class="text-decoration-none text-reset" href="/site/{{ site }}/articles?page=1&{{ base_qs }}&sort_by=date&sort_dir={{ next_date_dir }}" title="날짜순 정렬">
+              최종 업데이트 {% if sort_by == 'date' or not sort_by %}<i class="bi bi-caret-{{ 'up' if sort_dir == 'asc' else 'down' }}-fill small"></i>{% endif %}
+            </a>
+          </th>
+          <th style="width: 80px;">상태</th>
+          <th style="width: 90px;">액션</th>
+          {% if show_publish_col %}<th style="width: 80px;">발행</th>{% endif %}
+          <th style="width: 40px;"></th>
+          <th style="width: 40px;"></th>
+          <th style="width: 40px;"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in articles %}
+        {% set ct = a.content_type %}
+        {% set act = a.action_type %}
+        <tr>
+          <td>
+            <input class="form-check-input row-check" type="checkbox" name="article_ids" value="{{ a.id }}">
+          </td>
+          <td class="text-secondary small">{{ start_idx + loop.index0 }}</td>
+          <td>
+            {% if a.file_name %}
+              <a class="article-title-link title-{{ a.action_type if a.action_type in ('blog', 'news') else 'merge' }}" href="/site/{{ site }}/post/{{ a.file_name }}" title="자체 에디터에서 편집하기">
+                <i class="bi bi-{{ 'pencil-square' if a.action_type == 'blog' else ('megaphone' if a.action_type == 'news' else 'link-45deg') }} me-1"></i>{{ a.display_title }}
+                {% if ct == 'news' %}
+                <img src="/static/badge_news.svg" alt="NEWS" class="title-badge-img img-news" title="AI 추정: 뉴스성 단신">
+                {% elif ct in ('post', 'blog') %}
+                <img src="/static/badge_blog.svg" alt="BLOG" class="title-badge-img img-blog" title="AI 추정: 심화 포스팅형">
+                {% endif %}
+              </a>
+            {% elif a.post_url %}
+              <a class="article-title-link title-blog" href="{{ a.post_url }}" target="_blank" rel="noopener noreferrer" title="워드프레스 글 보기">
+                <i class="bi bi-pencil-square me-1"></i>{{ a.display_title }}
+              </a>
+            {% else %}
+            <span class="article-title-text">
+              {{ a.display_title }}
+              {% if ct == 'news' %}
+              <img src="/static/badge_news.svg" alt="NEWS" class="title-badge-img img-news" title="AI 추정: 뉴스성 단신">
+              {% elif ct in ('post', 'blog') %}
+              <img src="/static/badge_blog.svg" alt="BLOG" class="title-badge-img img-blog" title="AI 추정: 심화 포스팅형">
+              {% endif %}
+            </span>
+            {% endif %}
+            {% if a.sources|length > 1 %}
+            <span class="badge bg-light text-secondary border ms-1" title="원문 기사 {{ a.sources|length }}개가 같은 글로 머지됨">원문 {{ a.sources|length }}개</span>
+            {% endif %}
+            {% if a.file_name %}
+            <button type="button" class="btn btn-sm btn-link text-secondary p-0 ms-1 content-toggle border-0 text-decoration-none"
+                    title="내용 미리보기" data-target="content-{{ a.id }}" data-url="/site/{{ site }}/post/{{ a.file_name }}/raw">
+              <i class="bi bi-plus-square" style="font-size: 13px;"></i>
+            </button>
+            {% endif %}
+            {% if a.char_count %}
+            <span class="badge bg-light text-secondary border font-monospace ms-2 fw-normal" style="font-size: 0.76rem;" title="본문 순수 텍스트 글자 수">
+              <i class="bi bi-fonts me-1 text-muted"></i>{{ a.char_count_formatted }}자
+            </span>
+            {% endif %}
+          </td>
+          <td class="text-secondary small">{{ a.updated_at[:16] if a.updated_at else a.collected_at[:16] }}</td>
+          <td class="small">
+            {% if a.status == 'pending' %}
+            <span class="badge text-bg-warning-subtle text-warning-emphasis">대기</span>
+            {% elif a.status == 'written' %}
+            <span class="badge text-bg-info-subtle text-info-emphasis">작성글</span>
+            {% else %}
+            <span class="badge badge-merge">머지</span>
+            {% endif %}
+          </td>
+          <td class="small">
+            {% if act == 'blog' %}
+            <span class="badge text-bg-primary-subtle text-primary border border-primary-subtle" title="블로그 스타일 포스트">블로깅</span>
+            {% elif act == 'news' %}
+            <span class="badge text-bg-info-subtle text-info border border-info-subtle" title="뉴스 단신 포스트">단신발행</span>
+            {% elif act == 'draft' %}
+            <span class="badge text-bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="워드프레스 임시글 저장">임시저장</span>
+            {% elif act == 'merge' %}
+            <span class="badge text-bg-purple-subtle text-purple border border-purple-subtle" title="사용자 수동 선택 주제 병합">수동머지</span>
+            {% else %}
+            <span class="badge text-bg-light text-secondary border" title="워드프레스 작업 전 (로컬 보관)">작업전</span>
+            {% endif %}
+          </td>
+          {% if show_publish_col %}
+          <td class="small">
+            {% if a.publish_status %}
+            <span class="badge text-bg-success-subtle text-success-emphasis" title="워드프레스에 공개 발행됨">발행</span>
+            {% else %}
+            <span class="badge text-bg-light text-secondary border" title="아직 공개 발행되지 않음">미발행</span>
+            {% endif %}
+          </td>
+          {% endif %}
+          <td>{% if a.post_url %} <a class="text-decoration-none" href="{{ a.post_url }}" target="_blank" title="워드프레스 임시글/포스트 미리보기{% if a.post_slug %} (/{{ a.post_slug }}){% endif %}"><i class="bi bi-eye"></i></a>{% endif %}</td>
+          <td>
+            <a class="text-decoration-none" href="/site/{{ site }}/wp-edit-redirect/{{ a.id }}" target="_blank" title="워드프레스 에디터로 바로가서 편집"><i class="bi bi-pencil-square"></i></a>
+          </td>
+          <td>
+            <button type="submit" form="delete-{{ a.id }}" class="btn btn-sm btn-link p-0 text-danger" title="워드프레스 임시글+로컬 파일 삭제"
+                    onclick="return confirm('워드프레스 임시글과 로컬 파일을 삭제하고 대기중으로 되돌립니다. 되돌릴 수 없습니다. 계속할까요?')"><i class="bi bi-trash"></i></button>
+          </td>
+        </tr>
+        {% if a.file_name %}
+        <tr class="content-row" id="content-{{ a.id }}" style="display: none;">
+          <td></td>
+          <td colspan="{{ 9 if show_publish_col else 8 }}" class="py-0 border-0">
+            <div class="content-preview-wrapper py-2">
+              <pre class="content-preview small bg-light border rounded p-3 mb-0"></pre>
+              {% if a.sources|length > 1 %}
+              <div class="small mt-2">
+                <div class="text-secondary mb-1">머지에 사용된 원문 {{ a.sources|length }}개:</div>
+                <ul class="mb-0 ps-3">
+                  {% for s in a.sources %}
+                  <li><a class="text-decoration-none" href="{{ s.link }}" target="_blank" rel="noopener noreferrer">{{ s.title }}</a></li>
+                  {% endfor %}
+                </ul>
+              </div>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Publish Status Selection Modal (Inside articlesForm for native submit) -->
+  <div class="modal fade" id="publishModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content shadow">
+        <div class="modal-header border-bottom-0 pb-0">
+          <h5 class="modal-title h6 fw-bold"><i class="bi bi-wordpress text-primary me-2"></i>워드프레스 게시 방식 선택</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body py-4 text-center">
+          <p class="mb-4 text-secondary small">선택한 기사로 작성할 글을 워드프레스에 어떤 상태로 전달하시겠습니까?</p>
+          <div class="d-flex justify-content-center gap-3">
+            <button type="submit" id="btnSubmitDraft" class="btn btn-outline-primary px-3 py-2 flex-fill" onclick="prepareSubmit('draft', this)">
+              <i class="bi bi-file-earmark-text fs-6 me-1"></i> <strong>임시글로 저장</strong><br><small class="text-muted" style="font-size: 11px;">(워드프레스 임시글 / Draft)</small>
+            </button>
+            <button type="submit" id="btnSubmitPublish" class="btn btn-bnb-primary px-3 py-2 flex-fill" onclick="prepareSubmit('publish', this)">
+              <i class="bi bi-send fs-6 me-1"></i> <strong>바로 공개 발행</strong><br><small class="text-white-50" style="font-size: 11px;">(즉시 라이브 공개 / Publish)</small>
+            </button>
+          </div>
+          <div id="modalLoadingStatus" class="mt-3 text-primary fw-semibold small" style="display: none;">
+            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+            <span>AI 엔진이 리서치 및 글 생성을 진행하고 있습니다... (잠시만 기다려 주세요)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+
+{% for a in articles %}
+{% if a.status != 'pending' and a.status != 'skipped' %}
+<form id="delete-{{ a.id }}" method="post" action="/site/{{ site }}/articles/delete" style="display: none;">
+  <input type="hidden" name="page" value="{{ page }}">
+  <input type="hidden" name="page_size" value="{{ page_size }}">
+  <input type="hidden" name="q" value="{{ q }}">
+  <input type="hidden" name="article_ids" value="{{ a.id }}">
+</form>
+{% endif %}
+{% endfor %}
+
+<!-- Pagination Footer (Page Size, Range Info, Navigation Buttons) -->
+<div class="d-flex flex-wrap align-items-center justify-content-end gap-3 mt-3 px-3 py-2 bg-white border rounded">
+  <!-- Page Size selector -->
+  <div class="d-flex align-items-center gap-2 small text-secondary">
+    <span>Page Size:</span>
+    <select class="form-select form-select-sm d-inline-block w-auto py-0 ps-2 pe-4" style="font-size: 13px;" onchange="changePageSize(this.value)">
+      <option value="5" {% if page_size == 5 %}selected{% endif %}>5</option>
+      <option value="10" {% if page_size == 10 %}selected{% endif %}>10</option>
+      <option value="20" {% if page_size == 20 %}selected{% endif %}>20</option>
+      <option value="50" {% if page_size == 50 %}selected{% endif %}>50</option>
+      <option value="100" {% if page_size == 100 %}selected{% endif %}>100</option>
+    </select>
+  </div>
+
+  <!-- Range Info -->
+  <div class="small text-secondary px-3 border-start border-end">
+    {{ start_idx }} to {{ end_idx }} of {{ total }}
+  </div>
+
+  <!-- Page Navigation -->
+  <div class="d-flex align-items-center gap-2 small">
+    <span class="text-secondary me-1">Page {{ page }} of {{ total_pages }}</span>
+    <div class="btn-group btn-group-sm">
+      <a class="btn btn-outline-secondary py-0 px-2 {{ 'disabled' if page <= 1 else '' }}" href="/site/{{ site }}/articles?page=1&page_size={{ page_size }}&q={{ q }}&filter_type={{ filter_type }}&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}" title="첫 페이지">«</a>
+      <a class="btn btn-outline-secondary py-0 px-2 {{ 'disabled' if page <= 1 else '' }}" href="/site/{{ site }}/articles?page={{ page - 1 }}&page_size={{ page_size }}&q={{ q }}&filter_type={{ filter_type }}&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}" title="이전">‹</a>
+      <a class="btn btn-outline-secondary py-0 px-2 {{ 'disabled' if page >= total_pages else '' }}" href="/site/{{ site }}/articles?page={{ page + 1 }}&page_size={{ page_size }}&q={{ q }}&filter_type={{ filter_type }}&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}" title="다음">›</a>
+      <a class="btn btn-outline-secondary py-0 px-2 {{ 'disabled' if page >= total_pages else '' }}" href="/site/{{ site }}/articles?page={{ total_pages }}&page_size={{ page_size }}&q={{ q }}&filter_type={{ filter_type }}&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}" title="마지막 페이지">»</a>
+    </div>
+  </div>
+</div>
+
+<script>
+  const rowChecks = () => Array.from(document.querySelectorAll('.row-check'));
+  const checkAll = document.getElementById('checkAll');
+  const btnMerge = document.getElementById('btnMerge');
+  const btnBlog = document.getElementById('btnBlog');
+  const btnNews = document.getElementById('btnNews');
+
+  let currentAction = 'merge';
+
+  function openPublishModal(action) {
+    currentAction = action;
+    const modalButtons = document.querySelectorAll('#publishModal button');
+    modalButtons.forEach(b => b.disabled = false);
+    document.getElementById('modalLoadingStatus').style.display = 'none';
+
+    document.getElementById('btnSubmitDraft').innerHTML = `<i class="bi bi-file-earmark-text fs-6 me-1"></i> <strong>임시글로 저장</strong><br><small class="text-muted" style="font-size: 11px;">(워드프레스 임시글 / Draft)</small>`;
+    document.getElementById('btnSubmitPublish').innerHTML = `<i class="bi bi-send fs-6 me-1"></i> <strong>바로 공개 발행</strong><br><small class="text-white-50" style="font-size: 11px;">(즉시 라이브 공개 / Publish)</small>`;
+
+    const modal = new bootstrap.Modal(document.getElementById('publishModal'));
+    modal.show();
+  }
+
+  function prepareSubmit(status, btnElement) {
+    const form = document.getElementById('articlesForm');
+    document.getElementById('postStatusInput').value = status;
+    document.getElementById('actionTypeInput').value = (currentAction === 'merge') ? '' : currentAction;
+
+    if (currentAction === 'merge') {
+      form.action = '/site/{{ site }}/merge';
+    } else {
+      form.action = '/site/{{ site }}/publish';
+    }
+
+    document.getElementById('modalLoadingStatus').style.display = 'block';
+
+    if (btnElement) {
+      const actionTitle = (currentAction === 'merge') ? '머지 작성 중' : 'AI 글 작성 중';
+      btnElement.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> <strong>${actionTitle}...</strong><br><small style="font-size: 11px;">잠시만 기다려 주세요</small>`;
+    }
+  }
+
+  function updateButtons() {
+    const count = rowChecks().filter(c => c.checked).length;
+    btnMerge.disabled = count < 2;
+    btnBlog.disabled = count < 1;
+    btnNews.disabled = count < 1;
+    const btnChangeType = document.getElementById('btnChangeType');
+    if (btnChangeType) btnChangeType.disabled = count < 1;
+    const btnDelete = document.getElementById('btnDeleteSelected');
+    if (btnDelete) btnDelete.disabled = count < 1;
+  }
+
+  function openChangeTypeModal() {
+    const checked = rowChecks().filter(c => c.checked);
+    if (checked.length === 0) {
+      alert('유형을 변경할 기사를 먼저 선택해 주세요.');
+      return;
+    }
+    document.getElementById('changeTypeCountText').textContent = checked.length;
+    const modal = new bootstrap.Modal(document.getElementById('changeTypeModal'));
+    modal.show();
+  }
+
+  function submitChangeType() {
+    const form = document.getElementById('articlesForm');
+    form.action = '/site/{{ site }}/articles/batch-change-type';
+    
+    let targetTypeInput = form.querySelector('input[name="target_type"]');
+    if (!targetTypeInput) {
+      targetTypeInput = document.createElement('input');
+      targetTypeInput.type = 'hidden';
+      targetTypeInput.name = 'target_type';
+      form.appendChild(targetTypeInput);
+    }
+    targetTypeInput.value = document.getElementById('targetTypeSelect').value;
+    form.submit();
+  }
+
+  function deleteSelectedArticles() {
+    const checked = rowChecks().filter(c => c.checked);
+    if (checked.length === 0) {
+      alert('삭제할 기사를 먼저 선택해 주세요.');
+      return;
+    }
+    if (confirm(`선택한 ${checked.length}개의 기사를 수집 목록에서 완전히 삭제하시겠습니까?`)) {
+      const form = document.getElementById('articlesForm');
+      form.action = '/site/{{ site }}/articles/batch-delete';
+      form.submit();
+    }
+  }
+
+  function changePageSize(size) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('page_size', size);
+    url.searchParams.set('page', '1');
+    window.location.href = url.toString();
+  }
+
+  function searchArticles() {
+    const input = document.getElementById('searchInput');
+    const url = new URL(window.location.href);
+    url.searchParams.set('q', input.value.trim());
+    url.searchParams.set('page', '1');
+    window.location.href = url.toString();
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    // 툴팁 전체 활성화
+    const tooltipTriggerList = document.querySelectorAll('[title], [data-bs-toggle="tooltip"]');
+    [...tooltipTriggerList].forEach(el => new bootstrap.Tooltip(el, { trigger: 'hover' }));
+  });
+
+  checkAll.addEventListener('change', () => {
+    rowChecks().forEach(c => { c.checked = checkAll.checked; });
+    updateButtons();
+  });
+
+  document.getElementById('articlesForm').addEventListener('change', (e) => {
+    if (e.target.classList.contains('row-check')) updateButtons();
+  });
+
+  updateButtons();
+
+  document.querySelectorAll('.content-toggle').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const row = document.getElementById(btn.dataset.target);
+      const wrapper = row.querySelector('.content-preview-wrapper');
+      const isOpening = !wrapper.classList.contains('open');
+
+      if (isOpening && !row.dataset.loaded) {
+        const pre = row.querySelector('.content-preview');
+        pre.textContent = '불러오는 중...';
+        row.style.display = '';
+        try {
+          const res = await fetch(btn.dataset.url);
+          pre.textContent = res.ok ? await res.text() : `불러오기 실패 (${res.status})`;
+          row.dataset.loaded = '1';
+        } catch (e) {
+          pre.textContent = `불러오기 실패: ${e}`;
+        }
+      }
+
+      const icon = btn.querySelector('i');
+      if (isOpening) {
+        row.style.display = '';
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            wrapper.classList.add('open');
+          });
+        });
+        if (icon) icon.className = 'bi bi-dash-square-fill text-primary';
+      } else {
+        wrapper.classList.remove('open');
+        if (icon) icon.className = 'bi bi-plus-square';
+        setTimeout(() => {
+          if (!wrapper.classList.contains('open')) {
+            row.style.display = 'none';
+          }
+        }, 500);
+      }
+    });
+  });
+
+  function submitCustomPost(form) {
+    const modalButtons = form.querySelectorAll('button[type="submit"]');
+    modalButtons.forEach(b => b.disabled = true);
+    document.getElementById('customLoadingStatus').style.display = 'block';
+  }
+</script>
+
+<!-- Custom Post Writing Modal -->
+<div class="modal fade" id="customPostModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content shadow">
+      <form method="post" action="/site/{{ site }}/custom-publish" onsubmit="submitCustomPost(this)">
+        <input type="hidden" name="page" value="{{ page }}">
+        <input type="hidden" name="page_size" value="{{ page_size }}">
+        <input type="hidden" name="q" value="{{ q }}">
+        <input type="hidden" name="post_status" id="customPostStatus" value="draft">
+
+        <div class="modal-header border-bottom-0 pb-0">
+          <h5 class="modal-title h6 fw-bold"><i class="bi bi-pencil-fill text-success me-2"></i>사용자 정의 주제/원문 글 작성</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body py-3">
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">작성할 주제 또는 기사 제목 <span class="text-danger">*</span></label>
+            <input type="text" name="custom_title" class="form-control form-control-sm" placeholder="예: 2026 노화 방지 최신 치료제 개발 동향" required>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">참조 상세 내용 또는 원문 노트 <small class="text-muted fw-normal">(선택 사항)</small></label>
+            <textarea name="custom_text" class="form-control form-control-sm" rows="5" placeholder="AI가 글 작성 시 참고할 상세 설명, 강조할 내용, 키워드 또는 원문 기사 텍스트를 자유롭게 입력하세요..."></textarea>
+          </div>
+
+          <div class="p-3 bg-light rounded border text-center">
+            <p class="mb-3 small text-secondary">어떤 상태로 워드프레스에 저장하시겠습니까?</p>
+            <div class="d-flex justify-content-center gap-3">
+              <button type="submit" class="btn btn-outline-primary px-4 py-2 flex-fill" onclick="document.getElementById('customPostStatus').value='draft'">
+                <i class="bi bi-file-earmark-text me-1"></i> <strong>임시글로 저장</strong><br><small class="text-muted" style="font-size: 11px;">(Draft)</small>
+              </button>
+              <button type="submit" class="btn btn-bnb-primary px-4 py-2 flex-fill" onclick="document.getElementById('customPostStatus').value='publish'">
+                <i class="bi bi-send me-1"></i> <strong>바로 공개 발행</strong><br><small class="text-white-50" style="font-size: 11px;">(Publish)</small>
+              </button>
+            </div>
+            <div id="customLoadingStatus" class="mt-3 text-success fw-semibold small" style="display: none;">
+              <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+              <span>AI 엔진이 입력하신 주제로 학술 논문 리서치 및 글 작성을 진행하고 있습니다... (잠시만 기다려 주세요)</span>
+            </div>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- 일괄 콘텐츠 유형 변경 Modal -->
+<div class="modal fade" id="changeTypeModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content shadow">
+      <div class="modal-header border-bottom py-2">
+        <h5 class="modal-title h6 fw-bold"><i class="bi bi-tags-fill text-primary me-2"></i>일괄 콘텐츠 유형 변경</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4">
+        <p class="small text-secondary mb-3">
+          선택하신 <strong id="changeTypeCountText" class="text-primary">0</strong>건의 기사/포스트의 유형을 어떠한 형식으로 변경하시겠습니까?
+        </p>
+        <div class="mb-3">
+          <label class="form-label fw-semibold small">변경할 콘텐츠 유형 선택</label>
+          <select id="targetTypeSelect" class="form-select form-select-lg">
+            <option value="news">📢 뉴스 (News) - 속보/단신/팩트 기사</option>
+            <option value="blog">📝 블로그 (Blog) - 정보/가이드/분석 포스트</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer border-top py-2">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">취소</button>
+        <button type="button" class="btn btn-primary btn-sm px-3" onclick="submitChangeType()">
+          <i class="bi bi-check-lg me-1"></i> 변경 실행
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+google-genai==2.10.0
+requests
+markdown
+pyyaml
+python-dotenv
+fastapi
+uvicorn
+python-multipart
+jinja2

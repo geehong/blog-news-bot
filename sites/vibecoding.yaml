@@ -1,0 +1,33 @@
+keywords:
+- Agentic AI
+- vibe coding
+- generative AI
+news_items_per_keyword: 5
+tone: 전문적이고 친절한 IT/테크 블로거
+schedule_interval_minutes: 60
+models:
+- gemini-3.1-flash-lite
+- gemini-2.5-flash
+- gemini-2.5-flash-lite
+- gemini-3.5-flash
+prompt_template: '다음은 오늘 수집된 최신 뉴스 기사들입니다.
+
+
+  {news_text}
+
+
+  당신은 {tone}입니다.
+
+  위의 뉴스들을 종합하여 하나의 완성된 트렌드 블로그 포스트를 작성해 주세요.
+
+
+  **요구사항:**
+
+  1. 본문은 마크다운(Markdown) 포맷으로 작성해 주세요.
+
+  2. 기사들의 출처(링크)를 참고 링크 형식으로 포함시켜 주세요.
+
+  3. 가장 상단에 ''# 제목'' 형식으로 포스트의 제목을 달아주세요.'
+locale_hl: en-US
+locale_gl: US
+locale_ceid: US:en
