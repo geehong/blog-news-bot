@@ -4,6 +4,7 @@ from typing import List, Dict, Optional
 
 from google import genai
 from google.genai import types
+from groq import Groq
 
 class AIGenerator:
     @staticmethod
@@ -33,6 +34,31 @@ class AIGenerator:
         raise last_error if last_error else RuntimeError("사용 가능한 모델이 없습니다.")
 
     @staticmethod
+    def _generate_groq(settings, prompt: str) -> str:
+        """Groq(Llama) 엔진 호출 — 현재는 에디터 화면 'AI 교정' 테스트 전용 경로.
+        Gemini용 _generate()와 별개로 두어서 기존 자동 수집/머지 파이프라인엔 영향이 없음."""
+        if not settings.GROQ_API_KEY:
+            raise ValueError("GROQ_API_KEY가 설정되지 않았습니다.")
+
+        client = Groq(api_key=settings.GROQ_API_KEY)
+        model = getattr(settings, "GROQ_MODEL", "llama-3.3-70b-versatile")
+        print(f"Groq API로 글을 작성 중입니다... (모델: {model})")
+        response = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.7,
+        )
+        return response.choices[0].message.content
+
+    @staticmethod
+    def generate(settings, prompt: str, provider: str = "gemini") -> str:
+        """provider를 명시적으로 고를 수 있는 진입점. 기존 자동화 경로(_generate)는 그대로
+        Gemini만 쓰고, 이 함수는 에디터 화면의 AI 교정 provider 선택 테스트용."""
+        if provider == "groq":
+            return AIGenerator._generate_groq(settings, prompt)
+        return AIGenerator._generate(settings, prompt)
+
+    @staticmethod
     def generate_blog_post(settings, news_items: List[Dict[str, str]]) -> str:
         """여러 기사를 하나로 종합한 트렌드 블로그 포스트를 생성합니다 (머지)."""
         news_text = ""
@@ -43,12 +69,12 @@ class AIGenerator:
         return AIGenerator._generate(settings, prompt)
 
     @staticmethod
-    def generate_single_blog_post(settings, item: Dict[str, str]) -> str:
+    def generate_single_blog_post(settings, item: Dict[str, str], provider: str = "gemini") -> str:
         """기사 1건을 일반 블로그 글로 확장합니다."""
         news_text = f"1. 제목: {item['title']}\n   링크: {item['link']}\n   날짜: {item.get('pubDate', '')}\n\n"
         template = getattr(settings, 'SINGLE_BLOG_PROMPT_TEMPLATE', settings.PROMPT_TEMPLATE)
         prompt = template.replace("{news_text}", news_text).replace("{tone}", settings.TONE).replace("{title}", item['title']).replace("{link}", item['link']).replace("{pubDate}", item.get('pubDate', ''))
-        return AIGenerator._generate(settings, prompt)
+        return AIGenerator.generate(settings, prompt, provider=provider)
 
     @staticmethod
     def generate_news_brief(settings, item: Dict[str, str]) -> str:

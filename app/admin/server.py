@@ -439,9 +439,12 @@ def ai_refine_api(
     title: str = Form(""),
     content: str = Form(""),
     instruction: str = Form(""),
+    provider: str = Form("gemini"),
     user: str = Depends(require_login),
 ):
     settings = get_settings(site)
+    if provider not in ("gemini", "groq"):
+        raise HTTPException(status_code=400, detail="지원하지 않는 AI 엔진입니다.")
 
     if mode == "create":
         topic = title.strip() if title.strip() else instruction.strip()
@@ -449,7 +452,7 @@ def ai_refine_api(
             raise HTTPException(status_code=400, detail="생성할 주제를 입력해주세요.")
         news_item = {'title': topic, 'link': '', 'pubDate': datetime.now().strftime('%Y-%m-%d %H:%M')}
         try:
-            md_content = AIGenerator.generate_single_blog_post(settings, news_item)
+            md_content = AIGenerator.generate_single_blog_post(settings, news_item, provider=provider)
             title_match = re.search(r'^#\s+(.+)$', md_content, re.MULTILINE)
             post_title = title_match.group(1) if title_match else topic
             if title_match:
@@ -462,15 +465,21 @@ def ai_refine_api(
         if not content.strip():
             raise HTTPException(status_code=400, detail="수정할 본문 내용이 없습니다. 본문을 작성하거나 생성 후 실행해주세요.")
 
+        matching_article = next((a for a in article_store.load_articles(site) if a.get("display_title") == title), None)
+        source_link = ""
+        if matching_article and matching_article.get("sources"):
+            source_link = matching_article["sources"][0].get("link", "")
+
         prompt = settings.REFINE_NEWS_PROMPT_TEMPLATE.format(
             title=title,
             instruction=instruction if instruction else '팩트 중심 뉴스단신 템플릿 서식 적용',
             content=content,
-            tone=settings.TONE
+            tone=settings.TONE,
+            link=source_link
         )
 
         try:
-            raw_response = AIGenerator._generate(settings, prompt)
+            raw_response = AIGenerator.generate(settings, prompt, provider=provider)
             refined_html = raw_response.strip()
             if refined_html.startswith("```"):
                 refined_html = re.sub(r'^```\w*\n?', '', refined_html)
@@ -490,7 +499,7 @@ def ai_refine_api(
         )
 
         try:
-            raw_response = AIGenerator._generate(settings, prompt)
+            raw_response = AIGenerator.generate(settings, prompt, provider=provider)
             refined_html = raw_response.strip()
             if refined_html.startswith("```"):
                 refined_html = re.sub(r'^```\w*\n?', '', refined_html)

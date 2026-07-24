@@ -211,6 +211,24 @@
       </div>
       <div class="modal-body py-3">
         <div class="mb-3">
+          <label class="form-label fw-semibold small">AI 엔진 선택 <small class="text-muted fw-normal">(테스트)</small></label>
+          <div class="d-flex gap-3">
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="aiProvider" id="providerGemini" value="gemini" checked>
+              <label class="form-check-label small" for="providerGemini">
+                🔷 Gemini <small class="text-muted">(장문 컨텍스트, 리서치)</small>
+              </label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="aiProvider" id="providerGroq" value="groq">
+              <label class="form-check-label small" for="providerGroq">
+                ⚡ Groq (Llama 3.3 70B) <small class="text-muted">(빠른 생성)</small>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="mb-3">
           <label class="form-label fw-semibold small">작업 방식 선택</label>
           <div class="d-flex flex-column gap-2">
             <div class="form-check">
@@ -249,7 +267,7 @@
 
           <div id="aiSpinStatus" class="mt-3 text-primary fw-semibold small" style="display: none;">
             <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-            <span>Gemini AI가 본문을 분석하고 리서치를 수행하여 다듬고 있습니다...</span>
+            <span id="aiSpinStatusText">AI가 본문을 분석하고 다듬고 있습니다...</span>
           </div>
         </div>
       </div>
@@ -452,6 +470,7 @@
   async function runAiEngine() {
     tinymce.triggerSave();
     const mode = document.querySelector('input[name="aiMode"]:checked').value;
+    const provider = document.querySelector('input[name="aiProvider"]:checked').value;
     const title = document.getElementById('postTitle').value.trim();
     const content = document.getElementById('editor').value.trim();
     const instruction = document.getElementById('aiInstruction').value.trim();
@@ -467,6 +486,8 @@
 
     const btn = document.getElementById('btnRunAi');
     const spin = document.getElementById('aiSpinStatus');
+    document.getElementById('aiSpinStatusText').textContent =
+      (provider === 'groq' ? 'Groq(Llama 3.3 70B)' : 'Gemini') + '가 본문을 분석하고 다듬고 있습니다...';
     btn.disabled = true;
     spin.style.display = 'block';
 
@@ -478,7 +499,8 @@
           mode: mode,
           title: title,
           content: content,
-          instruction: instruction
+          instruction: instruction,
+          provider: provider
         })
       });
       const data = await res.json();

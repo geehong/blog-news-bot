@@ -57,6 +57,9 @@ class Settings:
         self.ADMIN_USERNAME: str = env.get("ADMIN_USERNAME", "admin")
         self.ADMIN_PASSWORD: str = env.get("ADMIN_PASSWORD", "")
 
+        # Groq(Llama) — 사이트별 키가 아니라 계정 전체 공용 키 (테스트용: 에디터 화면 AI 교정에서만 사용)
+        self.GROQ_API_KEY: str = env.get("GROQ_API_KEY", "")
+
         # Load default.yaml
         default_config = {}
         default_config_path = os.path.join(SITES_DIR, "default.yaml")
@@ -83,6 +86,7 @@ class Settings:
         self.SCHEDULE_INTERVAL_MINUTES: int = site_config.get("schedule_interval_minutes", 60)
         # 명시적으로 지정 안 하면 None — merge_service.py가 news/blog 비율로 자동 판별하도록 함
         self.FIRST_STAGE_FORMAT: Optional[str] = site_config.get("first_stage_format")
+        self.GROQ_MODEL: str = site_config.get("groq_model", "llama-3.3-70b-versatile")
         
         def get_template(key: str, default_seo_rules: str) -> str:
             tpl = site_config.get(key) or default_config.get(key, "")
