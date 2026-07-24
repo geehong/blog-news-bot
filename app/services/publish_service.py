@@ -170,12 +170,13 @@ def publish_custom(site: str, custom_title: str, custom_text: str = "", post_sta
         content = content.replace(title_match.group(0), '', 1).strip()
 
     frontmatter = f"---\ntitle: \"{post_title}\"\ndraft: true\ndate: \"{datetime.now().isoformat()}\"\n---\n\n"
-    file_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{site}_custom.md"
+    custom_article_id = f"custom_{int(datetime.now().timestamp() * 1000)}"
+    # article_id를 파일명에 포함 — 초 단위 타임스탬프만 쓰면 같은 초에 연달아 호출될 때 파일이 충돌함
+    file_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{site}_custom_{custom_article_id}.md"
     file_path = os.path.join(settings.BACKUPS_DIR, file_name)
     with open(file_path, 'w', encoding='utf-8') as f:
         f.write(frontmatter + content)
 
-    custom_article_id = f"custom_{int(datetime.now().timestamp())}"
     slug = slugify(custom_title, fallback=f"{site}-custom-{custom_article_id}")
     post_url, post_slug = WPPublisher.upload_draft(settings, post_title, content, category_name="블로그", post_status=post_status, slug=slug)
 
@@ -202,12 +203,13 @@ def publish_editor_post(site: str, title: str, html_content: str, post_status: s
     settings = get_settings(site)
 
     frontmatter = f"---\ntitle: \"{title}\"\ndraft: {'true' if post_status == 'draft' else 'false'}\ndate: \"{datetime.now().isoformat()}\"\n---\n\n"
-    file_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{site}_editor.md"
+    custom_article_id = f"editor_{int(datetime.now().timestamp() * 1000)}"
+    # article_id를 파일명에 포함 — 초 단위 타임스탬프만 쓰면 같은 초에 연달아 호출될 때 파일이 충돌함
+    file_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{site}_editor_{custom_article_id}.md"
     file_path = os.path.join(settings.BACKUPS_DIR, file_name)
     with open(file_path, 'w', encoding='utf-8') as f:
         f.write(frontmatter + html_content)
 
-    custom_article_id = f"editor_{int(datetime.now().timestamp())}"
     slug = slugify(title, fallback=f"{site}-editor-{custom_article_id}")
     post_url, post_slug = WPPublisher.upload_draft(settings, title, html_content, category_name="블로그", post_status=post_status, slug=slug)
 

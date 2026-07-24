@@ -51,8 +51,10 @@ def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, po
     if title_match:
         blog_content = blog_content.replace(title_match.group(0), '', 1).strip()
 
-    file_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{site}_news.md"
     group_id = hashlib.sha1(('|'.join(sorted(a['id'] for a in articles))).encode('utf-8')).hexdigest()[:12]
+    # group_id를 파일명에 포함 — 초 단위 타임스탬프만 쓰면 같은 초에 여러 머지가 처리될 때
+    # (예: --merge-pending으로 여러 클러스터를 연속 처리) 서로 다른 머지가 같은 파일을 덮어씀
+    file_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{site}_{group_id}_news.md"
     now_iso = datetime.now().isoformat()
     frontmatter = (
         f"---\n"
@@ -72,13 +74,15 @@ def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, po
         f.write(frontmatter + blog_content)
 
     if dry_run:
-        # 로컬 저장만 하고 워드프레스 액션은 아직 안 정했으므로 작업전(unassigned)
+        # 로컬 저장만 하고 워드프레스 액션은 아직 안 정했으므로 작업전(unassigned).
+        # content_type은 실제로 어떤 템플릿(news/blog)으로 생성했는지(effective_format) 그대로 넘김
+        # — mark_merged가 원문 비율로 다시 추측하면 동점일 때 실제 생성 템플릿과 라벨이 어긋날 수 있음
         article_store.mark_merged(
             site, [a['id'] for a in articles],
             post_url=None, file_name=file_name, publish_status=False,
             display_title=post_title, post_slug=None,
             sources_list=articles, action_type="unassigned",
-            keep_sources_visible=True,
+            keep_sources_visible=True, content_type=effective_format,
         )
         article_store.mark_links_merged(site, [a['link'] for a in articles])
         return None
@@ -95,7 +99,7 @@ def merge_and_publish(site: str, articles: List[Dict], dry_run: bool = False, po
             post_url=post_url, file_name=file_name, publish_status=is_published,
             display_title=post_title, post_slug=post_slug,
             sources_list=articles, action_type=final_action_type,
-            keep_sources_visible=True,
+            keep_sources_visible=True, content_type=effective_format,
         )
         article_store.mark_links_merged(site, [a['link'] for a in articles])
     return post_url

@@ -237,6 +237,7 @@ def mark_merged(
     status: str = 'AiGeneration',
     sources_list: Optional[List[Dict]] = None,
     keep_sources_visible: bool = False,
+    content_type: Optional[str] = None,
 ) -> None:
     """선택된 원문(ids)을 AI가 가공한 결과물 레코드 1개로 묶어 저장합니다.
 
@@ -278,15 +279,19 @@ def mark_merged(
 
         group_id = hashlib.sha1((file_name or '|'.join(sorted(ids))).encode('utf-8')).hexdigest()[:12]
         collected_at = max((s['collected_at'] for s in sources), default=now)
-        # 1차 원문들의 news/post 비율에 따라 2차 레코드의 content_type을 news 또는 blog로 부여
-        if action_type in ('news', 'draft_news'):
-            content_type = 'news'
-        elif action_type in ('blog', 'draft_blog'):
-            content_type = 'blog'
-        else:
-            news_count = sum(1 for s in sources if s.get('content_type') == 'news')
-            post_count = sum(1 for s in sources if s.get('content_type') in ('post', 'blog'))
-            content_type = 'news' if news_count >= post_count else 'blog'
+        # content_type을 호출자가 명시적으로 넘기면 그대로 사용 (예: merge_and_publish가 실제로
+        # 어떤 템플릿(news/blog)으로 AI 생성했는지 이미 알고 있으므로 재추측하지 않고 그 값을 그대로 씀
+        # — 별도로 재계산하면 비율 동점(예: news 1 vs post 1) 케이스에서 실제 생성에 쓰인 템플릿과
+        # 라벨이 어긋나는 문제가 있었음). 안 넘기면 기존처럼 action_type/원문 비율로 추론.
+        if content_type is None:
+            if action_type in ('news', 'draft_news'):
+                content_type = 'news'
+            elif action_type in ('blog', 'draft_blog'):
+                content_type = 'blog'
+            else:
+                news_count = sum(1 for s in sources if s.get('content_type') == 'news')
+                post_count = sum(1 for s in sources if s.get('content_type') in ('post', 'blog'))
+                content_type = 'news' if news_count >= post_count else 'blog'
 
         result_record = {
             'id': group_id,

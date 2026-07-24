@@ -507,6 +507,10 @@ def _format_news_body(title: str, body: str) -> str:
     # 1. 기존 본문 내의 모든 외부 뉴스 링크 사전 추출
     links = re.findall(r'<a\s+[^>]*href=["\'](http[^"\']+)["\'][^>]*>(.*?)</a>', clean, re.IGNORECASE)
 
+    # 1.5 각주형 참조/주석 마커(<a href="#references01"><sup>[...참조]</sup></a> 등)는 태그만 벗기면
+    #     "[참조]" 같은 괄호 텍스트가 그대로 남아 TL;DR 요약 문장에 섞여 들어가므로 통째로 제거
+    clean = re.sub(r'<a\s+href="#(?:references|annotation|re_annotation)\d*"[^>]*>.*?</a>', '', clean, flags=re.IGNORECASE | re.DOTALL)
+
     # 2. 중첩된 news_footer, hr, news_header, news_container, blog_intro, references, disclaimer 등 싹 삭제
     clean = re.sub(r'<div class="news_footer"[\s\S]*?</div>', '', clean)
     clean = re.sub(r'<div class="news_header">[\s\S]*?</div>', '', clean)
