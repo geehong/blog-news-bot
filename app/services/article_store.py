@@ -81,13 +81,14 @@ def save_processed_urls(site: str, data: Dict[str, Dict]) -> None:
 
 
 def is_already_merged_link(site: str, link: str) -> bool:
-    """원본 링크가 이미 '실제 공개 발행(publish_status=True)' 완료된 상태인지 확인합니다.
-    임시글(publish_status=False) 상태이거나 삭제된 경우는 중복 차단하지 않습니다."""
+    """원본 링크가 이미 '실제 공개 발행(publish_status=True)' 완료됐거나, 이미 다른 머지에
+    소모(action_type='merged')된 상태인지 확인합니다. 후자를 빼먹으면 (--merge-pending 등에서)
+    같은 원문이 계속 재사용되어 중복 글이 끝없이 생성되는 문제가 있었음."""
     articles = load_articles(site)
     for a in articles:
         if a.get('status') == 'deleted':
             continue
-        if a.get('publish_status') is True:
+        if a.get('publish_status') is True or a.get('action_type') == 'merged':
             if a.get('link') == link:
                 return True
             for s in a.get('sources', []):
@@ -212,7 +213,13 @@ def get_by_ids(site: str, ids: List[str]) -> List[Dict]:
 
 
 def get_pending(site: str) -> List[Dict]:
-    return [a for a in load_articles(site) if a['status'] == 'collected']
+    """머지 대상 후보를 찾습니다. status가 'collected'라도 이미 머지에 소모되어
+    action_type='merged'로 표시된 원문(keep_sources_visible로 목록엔 남아있지만 재사용되면 안 됨)은
+    제외합니다 — 안 그러면 크론의 --merge-pending이 같은 원문을 계속 다시 집어서 중복 글을 만듭니다."""
+    return [
+        a for a in load_articles(site)
+        if a['status'] == 'collected' and a.get('action_type', 'unassigned') == 'unassigned'
+    ]
 
 
 def set_content_types(site: str, id_to_type: Dict[str, Optional[str]]) -> None:
