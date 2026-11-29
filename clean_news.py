@@ -80,9 +80,9 @@ for a in articles:
 
     [su_box title='📰 3초 핵심 요약 (TL;DR)' style="soft" box_color="#0284c7"]
     <ol style="margin-bottom: 0;">
-      <li><strong>핵심 요약 1:</strong> {sum1}</li>
-      <li><strong>핵심 요약 2:</strong> {sum2}</li>
-      <li><strong>핵심 요약 3:</strong> {sum3}</li>
+      <li>{sum1}</li>
+      <li>{sum2}</li>
+      <li>{sum3}</li>
     </ol>
     [/su_box]
   </div>

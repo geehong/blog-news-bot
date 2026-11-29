@@ -53,24 +53,37 @@
 {% endblock %}
 
 {% block content %}
-<div class="d-flex align-items-center justify-content-between mb-3">
-  <h1 class="h4 mb-0"><i class="bi bi-pencil-fill text-primary me-2"></i>{{ site }} 신규 글작성</h1>
-</div>
+<!-- 상단 헤더 + 액션 버튼 바 -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div class="d-flex align-items-center flex-wrap gap-2">
+    <h1 class="h4 mb-0"><i class="bi bi-pencil-fill text-primary me-2"></i>{{ site }} 신규 글작성</h1>
 
-<!-- 자동 저장 복구 안내 배너 -->
-<div id="autoSaveRestoreBanner" class="alert alert-info border-info d-flex align-items-center justify-content-between p-3 mb-3 shadow-sm" style="display: none;">
-  <div>
-    <i class="bi bi-hdd-network-fill me-2 fs-5"></i>
-    <span class="fw-semibold">작성 중이던 임시 저장 내역이 존재합니다.</span>
-    <small id="autoSaveTimeText" class="text-muted ms-2"></small>
+    <!-- 앞 4개: 아이콘 전용 (목록/히스토리/새로고침/미리보기) — 제목 옆에 배치, 한 묶음으로 같이 줄바꿈 -->
+    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+      <a href="/site/{{ site }}/articles" class="btn btn-icon-ghost" data-bs-toggle="tooltip" data-bs-placement="top" title="목록으로">
+        <i class="bi bi-arrow-left"></i>
+      </a>
+      {% include 'partials/_autosave_history_controls.html' %}
+      <button type="button" class="btn btn-icon-ghost" onclick="openPreviewModal()" title="미리보기">
+        <i class="bi bi-eye"></i>
+      </button>
+    </div>
   </div>
-  <div>
-    <button type="button" class="btn btn-sm btn-primary me-2" onclick="restoreAutoSave()">
-      <i class="bi bi-arrow-counterclockwise me-1"></i> 임시 저장 복구하기
-    </button>
-    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="discardAutoSave()">
-      <i class="bi bi-trash me-1"></i> 삭제
-    </button>
+
+  <!-- 뒤 4개: 아이콘 + 영문 라벨(모바일에서는 라벨 숨김), 전부 배경 없는 아웃라인 — 한 묶음으로 같이 줄바꿈 -->
+  <div class="d-flex align-items-center gap-2 flex-shrink-0">
+      <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#aiRefineModal" title="AI 교정 (Gemini AI로 본문 생성, NIH 학술 논문 리서치 및 HTML 서식 적용)">
+        <i class="bi bi-magic"></i> <span class="d-none d-sm-inline">AI</span>
+      </button>
+      <button type="button" class="btn btn-outline-secondary" onclick="validateAndSave('local_only')" title="로컬 저장 (워드프레스에는 올리지 않고, 내 컴퓨터 로컬(.md) 파일과 목록에만 저장합니다)">
+        <i class="bi bi-hdd"></i> <span class="d-none d-sm-inline">Local</span>
+      </button>
+      <button type="button" class="btn btn-bnb-outline" onclick="validateAndSave('wp_draft')" title="동시저장 (로컬과 워드프레스에 임시로 저장되며 워드프레스 에디터로 이동합니다)">
+        <i class="bi bi-cloud-arrow-up"></i> <span class="d-none d-sm-inline">Sync</span>
+      </button>
+      <button type="button" class="btn btn-outline-success" onclick="confirmPublish()" title="퍼블리싱 (워드프레스에 공개 발행합니다)">
+        <i class="bi bi-send"></i> <span class="d-none d-sm-inline">Publish</span>
+      </button>
   </div>
 </div>
 
@@ -83,12 +96,19 @@
 
 <div class="editor-card">
   <form id="createPostForm" method="post" action="/site/{{ site }}/create" onsubmit="handleFormSubmit(event)">
-    <input type="hidden" name="post_status" id="postStatus" value="draft">
+    <input type="hidden" name="action" id="formActionInput" value="save">
+    <input type="hidden" name="save_target" id="formSaveTargetInput" value="wp">
 
-    <!-- Title Input -->
-    <div class="mb-3">
-      <label class="form-label fw-bold small text-secondary">포스트 제목 <span class="text-danger">*</span></label>
-      <input type="text" name="title" id="postTitle" class="form-control form-control-lg fw-semibold" value="{{ title or '' }}" placeholder="글 제목을 입력하세요..." required oninput="markFormDirty()">
+    <!-- Title & Slug Input (2-column Side by Side) -->
+    <div class="row mb-3">
+      <div class="col-md-6">
+        <label class="form-label fw-bold small text-secondary">포스트 제목 <span class="text-danger">*</span></label>
+        <input type="text" name="title" id="postTitle" class="form-control form-control-lg fw-semibold" value="{{ title or '' }}" placeholder="글 제목을 입력하세요..." required oninput="markFormDirty()">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-bold small text-secondary">슬러그(Slug) - 영문 문자기반</label>
+        <input type="text" name="slug" id="postSlug" class="form-control form-control-lg fw-semibold" value="{{ slug or '' }}" placeholder="예: latest-news-update" oninput="markFormDirty()">
+      </div>
     </div>
 
     <!-- TinyMCE Editor Container -->
@@ -97,31 +117,9 @@
       <textarea id="editor" name="content">{{ content or '' }}</textarea>
     </div>
 
-    <!-- Unified Action Button Bar -->
-    <div class="d-flex align-items-center justify-content-between border-top pt-3">
-      <a href="/site/{{ site }}/articles" class="btn btn-outline-secondary" data-bs-toggle="tooltip" data-bs-placement="top" title="수집 기사 목록 페이지로 이동합니다">
-        <i class="bi bi-arrow-left me-1"></i> 목록으로
-      </a>
-
-      <div class="d-flex align-items-center gap-2">
-        <button type="button" class="btn btn-outline-info" onclick="openPreviewModal()" title="현재 작성 중인 제목과 본문 내용을 실시간 프리뷰로 확인합니다">
-          <i class="bi bi-eye me-1"></i> 미리보기
-        </button>
-        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#aiRefineModal" title="Gemini AI 엔진으로 본문 생성, NIH 학술 논문 리서치 및 HTML 서식을 적용합니다">
-          <i class="bi bi-magic me-1"></i> AI 교정
-        </button>
-        <button type="submit" class="btn btn-outline-secondary" onclick="document.getElementById('postStatus').value='draft';" title="에디터의 본문 그대로 워드프레스에 임시글(Draft)로 저장합니다">
-          <i class="bi bi-file-earmark-text me-1"></i> 임시글 저장
-        </button>
-        <button type="submit" class="btn btn-bnb-primary" onclick="document.getElementById('postStatus').value='publish';" title="에디터의 본문 그대로 워드프레스에 즉시 공개 발행(Publish)합니다">
-          <i class="bi bi-send me-1"></i> 공개 발행
-        </button>
-      </div>
-    </div>
-    
     <div id="loadingBanner" class="mt-3 text-center text-primary fw-semibold small" style="display: none;">
       <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-      <span>에디터 본문을 워드프레스로 전달하여 저장을 진행하고 있습니다... (잠시만 기다려 주세요)</span>
+      <span id="loadingBannerText">에디터 본문을 저장 및 처리하고 있습니다... (잠시만 기다려 주세요)</span>
     </div>
   </form>
 </div>
@@ -233,8 +231,9 @@
   </div>
 </div>
 
+{% include 'partials/_autosave_history_modal.html' %}
+
 <script>
-  const AUTO_SAVE_KEY = 'bnb_draft_{{ site }}';
   let isFormDirty = false;
   let isFormSubmitting = false;
   let tempRefinedData = null;
@@ -282,50 +281,8 @@
     isFormDirty = true;
   }
 
-  // 자동 저장 (localStorage)
-  function autoSaveDraft() {
-    if (isFormSubmitting) return;
-    tinymce.triggerSave();
-    const title = document.getElementById('postTitle').value.trim();
-    const content = document.getElementById('editor').value.trim();
-    if (!title && !content) return;
-
-    const draft = {
-      title: title,
-      content: content,
-      time: new Date().toLocaleString('ko-KR')
-    };
-    localStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(draft));
-  }
-
-  function checkAutoSaveDraft() {
-    const raw = localStorage.getItem(AUTO_SAVE_KEY);
-    if (!raw) return;
-    try {
-      const draft = JSON.parse(raw);
-      if (draft && (draft.title || draft.content)) {
-        document.getElementById('autoSaveTimeText').textContent = `(마지막 임시 저장: ${draft.time})`;
-        document.getElementById('autoSaveRestoreBanner').style.display = 'flex';
-      }
-    } catch (e) {}
-  }
-
-  function restoreAutoSave() {
-    const raw = localStorage.getItem(AUTO_SAVE_KEY);
-    if (!raw) return;
-    try {
-      const draft = JSON.parse(raw);
-      if (draft.title) document.getElementById('postTitle').value = draft.title;
-      if (draft.content) tinymce.get('editor').setContent(draft.content);
-      document.getElementById('autoSaveRestoreBanner').style.display = 'none';
-      alert('💾 임시 저장된 제목과 본문 내용이 정상 복구되었습니다!');
-    } catch (e) {}
-  }
-
-  function discardAutoSave() {
-    localStorage.removeItem(AUTO_SAVE_KEY);
-    document.getElementById('autoSaveRestoreBanner').style.display = 'none';
-  }
+  // 자동 저장 히스토리 함수(loadHistoryList/autoSaveDraft/checkAutoSaveDraft 등)는
+  // partials/_autosave_history_modal.html 에서 공용으로 정의됨 (post_file.html과 공유)
 
   function openPreviewModal() {
     tinymce.triggerSave();
@@ -339,28 +296,53 @@
     modal.show();
   }
 
-  function handleFormSubmit(e) {
+  function confirmPublish() {
+    if (!confirm('워드프레스로 발행합니다. 계속하시겠습니까?')) return;
+    validateAndSave('wp_publish');
+  }
+
+  function validateAndSave(target) {
     tinymce.triggerSave();
     const title = document.getElementById('postTitle').value.trim();
     const content = document.getElementById('editor').value.trim();
 
     if (!title) {
-      e.preventDefault();
       alert('제목을 입력해주세요.');
       document.getElementById('postTitle').focus();
-      return false;
+      return;
     }
     if (!content) {
-      e.preventDefault();
       alert('본문 내용을 입력해주세요.');
-      return false;
+      return;
     }
 
+    if (target === 'wp_publish') {
+      document.getElementById('formActionInput').value = 'publish';
+    } else {
+      document.getElementById('formActionInput').value = 'save';
+    }
+
+    document.getElementById('formSaveTargetInput').value = target;
+
     isFormSubmitting = true;
-    localStorage.removeItem(AUTO_SAVE_KEY); // 저장 제출 시 자동 저장 내역 삭제
+    localStorage.removeItem(AUTO_SAVE_KEY);
+
+    const bannerText = document.getElementById('loadingBannerText');
+    if (target === 'local_only') {
+      if (bannerText) bannerText.textContent = '작성된 본문을 로컬 백업(.md) 및 목록에만 임시 저장하고 있습니다...';
+    } else if (target === 'wp_publish') {
+      if (bannerText) bannerText.textContent = '작성된 본문을 워드프레스에 정식 공개 발행하고 있습니다...';
+    } else {
+      if (bannerText) bannerText.textContent = '작성된 본문을 로컬 백업에 저장하고 워드프레스 임시글로 동기화하고 있습니다...';
+    }
     document.getElementById('loadingBanner').style.display = 'block';
-    const buttons = e.target.querySelectorAll('button[type="submit"]');
-    buttons.forEach(b => b.disabled = true);
+
+    const form = document.getElementById('createPostForm');
+    form.submit();
+  }
+
+  function handleFormSubmit(e) {
+    isFormSubmitting = true;
   }
 
   function toggleAiModeUI() {

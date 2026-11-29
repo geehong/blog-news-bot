@@ -385,7 +385,9 @@ def submit_create_page(
     site: str,
     title: str = Form(""),
     content: str = Form(""),
-    post_status: str = Form("draft"),
+    slug: str = Form(None),
+    action: str = Form("save"),
+    save_target: str = Form("wp"),
     user: str = Depends(require_login),
 ):
     title_str = title.strip()
@@ -399,6 +401,7 @@ def submit_create_page(
                 "site": site,
                 "title": title,
                 "content": content,
+                "slug": slug,
                 "error": "제목과 본문 내용을 모두 입력해 주세요.",
             },
             active_site=site,
@@ -406,22 +409,21 @@ def submit_create_page(
         )
 
     try:
-        post_url = publish_editor_post(site, title_str, content_str, post_status=post_status)
-        if post_url:
-            return _redirect_to_articles(site, 1, 10, "", merged_url=f"TinyMCE 에디터 작성 글 저장 완료: {post_url}")
-        else:
-            return render(
-                request,
-                "create.html",
-                {
-                    "site": site,
-                    "title": title,
-                    "content": content,
-                    "error": "워드프레스 업로드에 실패했습니다. 다시 시도해 주세요.",
-                },
-                active_site=site,
-                active_tab="create",
-            )
+        post_status = "publish" if action == "publish" or save_target == "wp_publish" else "draft"
+        post_url, file_name = publish_editor_post(site, title_str, content_str, post_status=post_status, slug=slug, save_target=save_target)
+        
+        # 저장 후 생성된 포스트 수정 화면으로 리다이렉트
+        redirect_url = f"/site/{site}/post/{file_name}?saved=1"
+        if post_url and save_target != "local_only":
+            from app.services.publish_service import get_wp_post_id
+            settings = get_settings(site)
+            mock_record = {"post_url": post_url}
+            post_id = get_wp_post_id(settings, mock_record)
+            if post_id and settings.WP_URL:
+                wp_edit_url = f"{settings.WP_URL}/wp-admin/post.php?post={post_id}&action=edit"
+                redirect_url += f"&wp_edit_url={urllib.parse.quote(wp_edit_url)}"
+
+        return RedirectResponse(url=redirect_url, status_code=303)
     except Exception as e:
         return render(
             request,
@@ -430,6 +432,7 @@ def submit_create_page(
                 "site": site,
                 "title": title,
                 "content": content,
+                "slug": slug,
                 "error": f"글 저장/발행 실패: {e}",
             },
             active_site=site,
@@ -581,9 +584,9 @@ def _format_news_body(title: str, body: str) -> str:
 
     [su_box title='📰 3초 핵심 요약 (TL;DR)' style="soft" box_color="#0284c7"]
     <ol style="margin-bottom: 0;">
-      <li><strong>핵심 요약 1:</strong> {sum1}</li>
-      <li><strong>핵심 요약 2:</strong> {sum2}</li>
-      <li><strong>핵심 요약 3:</strong> {sum3}</li>
+      <li>{sum1}</li>
+      <li>{sum2}</li>
+      <li>{sum3}</li>
     </ol>
     [/su_box]
   </div>
@@ -760,6 +763,7 @@ def view_post_file(request: Request, site: str, file_name: str, user: str = Depe
             "post_title": post_title,
             "post_slug": post_slug,
             "html_body": html_body,
+            "article": matching_article or {},
             "saved": request.query_params.get("saved") == "1",
             "wp_edit_url": request.query_params.get("wp_edit_url"),
             "wp_edit_url_json": json.dumps(request.query_params.get("wp_edit_url")),

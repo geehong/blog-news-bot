@@ -269,7 +269,7 @@
           <td class="text-secondary small">{{ start_idx + loop.index0 }}</td>
           <td>
             {% if a.file_name %}
-              <a class="article-title-link title-{{ a.action_type if a.action_type in ('blog', 'news') else 'merge' }} content-toggle" href="javascript:void(0)" title="클릭하여 본문 토글 / 휠(중간버튼) 클릭시 편집" data-target="content-{{ a.id }}" data-url="/site/{{ site }}/post/{{ a.file_name }}/raw" onclick="if(event.ctrlKey || event.metaKey || event.button === 1){ window.open('/site/{{ site }}/post/{{ a.file_name }}', '_blank'); return false; }">
+              <a class="article-title-link title-{{ a.action_type if a.action_type in ('blog', 'news') else 'merge' }}" href="/site/{{ site }}/post/{{ a.file_name }}" title="자체 에디터에서 편집하기">
                 <i class="bi bi-{{ 'pencil-square' if a.action_type == 'blog' else ('megaphone' if a.action_type == 'news' else 'link-45deg') }} me-1"></i>{{ a.display_title }}
                 {% if ct == 'news' %}
                 <img src="/static/badge_news.svg" alt="NEWS" class="title-badge-img img-news" title="AI 추정: 뉴스성 단신">

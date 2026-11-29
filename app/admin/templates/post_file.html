@@ -53,25 +53,38 @@
 {% endblock %}
 
 {% block content %}
-<div class="d-flex align-items-center justify-content-between mb-3">
-  <h1 class="h4 mb-0"><i class="bi bi-pencil-square text-primary me-2"></i>{{ site }} 포스트 수정 <span class="text-secondary fs-6 font-monospace">({{ file_name }})</span></h1>
-</div>
+<!-- 상단 헤더 + 액션 버튼 바 (기존 하단 버튼바를 이동) -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div class="d-flex align-items-center flex-wrap gap-2">
+    <h1 class="h4 mb-0"><i class="bi bi-pencil-square text-primary me-2"></i>{{ site }} 포스트 수정</h1>
 
-<!-- 자동 저장 복구 안내 배너 -->
-<div id="autoSaveRestoreBanner" class="alert alert-info border-info d-flex align-items-center justify-content-between p-3 mb-3 shadow-sm" style="display: none;">
-  <div>
-    <i class="bi bi-hdd-network-fill me-2 fs-5"></i>
-    <span class="fw-semibold">작성 중이던 임시 저장 내역이 존재합니다.</span>
-    <small id="autoSaveTimeText" class="text-muted ms-2"></small>
+    <!-- 앞 4개: 아이콘 전용 (목록/히스토리/새로고침/미리보기) — 제목 옆에 배치, 한 묶음으로 같이 줄바꿈 -->
+    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+      <a href="/site/{{ site }}/articles" class="btn btn-icon-ghost" data-bs-toggle="tooltip" data-bs-placement="top" title="목록으로">
+        <i class="bi bi-arrow-left"></i>
+      </a>
+      {% include 'partials/_autosave_history_controls.html' %}
+      <button type="button" class="btn btn-icon-ghost" onclick="openPreviewModal()" title="미리보기">
+        <i class="bi bi-eye"></i>
+      </button>
+    </div>
   </div>
-  <div>
-    <button type="button" class="btn btn-sm btn-primary me-2" onclick="restoreAutoSave()">
-      <i class="bi bi-arrow-counterclockwise me-1"></i> 임시 저장 복구하기
-    </button>
-    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="discardAutoSave()">
-      <i class="bi bi-trash me-1"></i> 삭제
-    </button>
-  </div>
+
+  <!-- 뒤 4개: 아이콘 + 영문 라벨(모바일에서는 라벨 숨김), 전부 배경 없는 아웃라인 — 한 묶음으로 같이 줄바꿈 -->
+  <div class="d-flex align-items-center gap-2 flex-shrink-0">
+      <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#aiRefineModal" title="AI 교정 (본문 생성, NIH 학술 논문 리서치 및 HTML 서식 적용)">
+        <i class="bi bi-magic"></i> <span class="d-none d-sm-inline">AI</span>
+      </button>
+      <button type="button" class="btn btn-outline-secondary" onclick="validateAndSave('local_only')" title="로컬 저장 (워드프레스에는 올리지 않고, 내 컴퓨터 로컬(.md) 파일과 목록에만 저장합니다)">
+        <i class="bi bi-hdd"></i> <span class="d-none d-sm-inline">Local</span>
+      </button>
+      <button type="button" class="btn btn-bnb-outline" onclick="validateAndSave('wp_draft')" title="동시저장 (로컬과 워드프레스에 임시로 저장되며 워드프레스 에디터로 이동합니다)">
+        <i class="bi bi-cloud-arrow-up"></i> <span class="d-none d-sm-inline">Sync</span>
+      </button>
+      <button type="button" class="btn btn-outline-success" onclick="confirmPublish()" title="퍼블리싱 (워드프레스에 공개 발행합니다)">
+        <i class="bi bi-send"></i> <span class="d-none d-sm-inline">Publish</span>
+      </button>
+    </div>
 </div>
 
 {% if saved %}
@@ -101,28 +114,60 @@
       <textarea id="editor" name="content">{{ html_body }}</textarea>
     </div>
 
-    <!-- Unified Action Button Bar -->
-    <div class="d-flex align-items-center justify-content-between border-top pt-3">
-      <a href="/site/{{ site }}/articles" class="btn btn-outline-secondary" data-bs-toggle="tooltip" data-bs-placement="top" title="수집 기사 목록 페이지로 이동합니다">
-        <i class="bi bi-arrow-left me-1"></i> 목록으로
-      </a>
+    <!-- Collapsible Article DB Info Section (Bottom Toggle Box) -->
+    <div class="mt-3">
+      <button type="button" class="btn btn-sm btn-outline-secondary w-100 d-flex align-items-center justify-content-between py-2 px-3 rounded-3 shadow-sm border" id="btnToggleBottomPreview" onclick="toggleBottomInlinePreview()">
+        <span class="fw-bold small text-dark"><i class="bi bi-database text-primary me-2"></i>기사 DB (articles_{{ site }}.json) 상태 및 정보 (접기 / 펼치기)</span>
+        <i class="bi bi-chevron-down" id="iconBottomPreviewChevron"></i>
+      </button>
+      <div id="bottomInlinePreviewWrapper" class="collapse mt-2">
+        <div class="bg-light border rounded-3 p-4 shadow-sm">
+          {% if article %}
+          <div class="bg-white p-3 border rounded shadow-sm">
+            <h6 class="fw-bold text-secondary mb-3"><i class="bi bi-info-circle me-1"></i>기사 필드 속성</h6>
+            <div class="row g-2 small text-secondary mb-3">
+              <div class="col-md-3"><strong>ID:</strong> <code class="text-dark">{{ article.id }}</code></div>
+              <div class="col-md-3"><strong>상태(status):</strong> <span class="badge text-bg-info">{{ article.status }}</span></div>
+              <div class="col-md-3"><strong>액션(action_type):</strong> <span class="badge text-bg-primary">{{ article.action_type }}</span></div>
+              <div class="col-md-3"><strong>콘텐츠 유형:</strong> <span class="badge text-bg-warning">{{ article.content_type }}</span></div>
+            </div>
 
-      <div class="d-flex align-items-center gap-2">
-        <button type="button" class="btn btn-outline-info" onclick="openPreviewModal()" title="현재 작성 중인 제목과 본문 내용을 실시간 미리보기로 확인합니다">
-          <i class="bi bi-eye me-1"></i> 미리보기
-        </button>
-        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#aiRefineModal" title="AI 엔진으로 본문 생성, NIH 학술 논문 리서치 및 HTML 서식을 적용합니다">
-          <i class="bi bi-magic me-1"></i> AI 교정
-        </button>
-        <button type="button" class="btn btn-outline-secondary" onclick="validateAndSave('local_only')" title="워드프레스에는 올리지 않고, 내 컴퓨터 로컬(.md) 파일과 목록에만 저장합니다.">
-          <i class="bi bi-hdd me-1"></i> 로컬 저장
-        </button>
-        <button type="button" class="btn btn-bnb-primary" onclick="validateAndSave('wp_draft')" title="로컬과 워드프레스에 임시로 저장되며 워드프레스 에디터로 이동합니다.">
-          <i class="bi bi-cloud-arrow-up me-1"></i> 동시저장
-        </button>
-        <button type="button" class="btn btn-success" onclick="confirmPublish()" title="워드프레스에 공개 발행합니다">
-          <i class="bi bi-send me-1"></i> 🚀 <strong>퍼블리싱</strong>
-        </button>
+            <!-- 워드프레스 임시글 / 공개글 정보 및 URL/ID 표시 -->
+            {% if article.action_type == 'draft_blog' or article.post_url %}
+            <div class="p-3 bg-light border border-info-subtle rounded mb-3">
+              <div class="fw-bold text-info-emphasis small mb-1">
+                <i class="bi bi-wordpress me-1"></i>워드프레스 임시저장/포스트 상태
+              </div>
+              <div class="small">
+                {% if article.post_url %}
+                  <strong>포스트 URL / ID:</strong> 
+                  <a href="{{ article.post_url }}" target="_blank" class="text-decoration-none fw-semibold ms-1">{{ article.post_url }}</a>
+                {% else %}
+                  <span class="text-secondary">워드프레스 임시글 저장 상태 (동시저장 / WP Draft)</span>
+                {% endif %}
+              </div>
+            </div>
+            {% endif %}
+
+            <!-- 히스토리(edit_history)가 있는 경우에만 표시 -->
+            {% if article.edit_history and article.edit_history|length > 0 %}
+            <div class="pt-2 border-top small">
+              <strong class="text-secondary"><i class="bi bi-clock-history me-1"></i>편집 히스토리 ({{ article.edit_history|length }}건):</strong>
+              <ul class="mb-0 mt-2 ps-3 text-secondary">
+                {% for h in article.edit_history %}
+                <li>
+                  <span class="font-monospace text-dark">{{ h.at[:19] if h.at else '' }}</span> - 
+                  <span class="badge bg-secondary-subtle text-secondary border ms-1">{{ h.action }}</span>
+                </li>
+                {% endfor %}
+              </ul>
+            </div>
+            {% endif %}
+          </div>
+          {% else %}
+          <div class="text-center py-3 text-muted small">해당 기사의 DB 데이터가 존재하지 않습니다.</div>
+          {% endif %}
+        </div>
       </div>
     </div>
 
@@ -261,8 +306,9 @@
   </div>
 </div>
 
+{% include 'partials/_autosave_history_modal.html' %}
+
 <script>
-  const AUTO_SAVE_KEY = 'bnb_edit_{{ site }}_{{ file_name }}';
   let isFormDirty = false;
   let isFormSubmitting = false;
   let tempRefinedData = null;
@@ -315,49 +361,8 @@
     isFormDirty = true;
   }
 
-  // 자동 저장 (localStorage)
-  function autoSaveDraft() {
-    if (isFormSubmitting) return;
-    tinymce.triggerSave();
-    const title = document.getElementById('postTitle').value.trim();
-    const content = document.getElementById('editor').value.trim();
-
-    const draft = {
-      title: title,
-      content: content,
-      time: new Date().toLocaleString('ko-KR')
-    };
-    localStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(draft));
-  }
-
-  function checkAutoSaveDraft() {
-    const raw = localStorage.getItem(AUTO_SAVE_KEY);
-    if (!raw) return;
-    try {
-      const draft = JSON.parse(raw);
-      if (draft && (draft.title || draft.content)) {
-        document.getElementById('autoSaveTimeText').textContent = `(마지막 임시 저장: ${draft.time})`;
-        document.getElementById('autoSaveRestoreBanner').style.display = 'flex';
-      }
-    } catch (e) {}
-  }
-
-  function restoreAutoSave() {
-    const raw = localStorage.getItem(AUTO_SAVE_KEY);
-    if (!raw) return;
-    try {
-      const draft = JSON.parse(raw);
-      if (draft.title) document.getElementById('postTitle').value = draft.title;
-      if (draft.content) tinymce.get('editor').setContent(draft.content);
-      document.getElementById('autoSaveRestoreBanner').style.display = 'none';
-      alert('💾 임시 저장된 제목과 본문 내용이 정상 복구되었습니다!');
-    } catch (e) {}
-  }
-
-  function discardAutoSave() {
-    localStorage.removeItem(AUTO_SAVE_KEY);
-    document.getElementById('autoSaveRestoreBanner').style.display = 'none';
-  }
+  // 자동 저장 히스토리 함수(loadHistoryList/autoSaveDraft/checkAutoSaveDraft 등)는
+  // partials/_autosave_history_modal.html 에서 공용으로 정의됨 (create.html과 공유)
 
   function confirmPublish() {
     if (!confirm('워드프레스로 발행합니다. 계속하시겠습니까?')) return;
@@ -406,6 +411,20 @@
 
     const form = document.getElementById('editPostForm');
     form.submit();
+  }
+
+  function toggleBottomInlinePreview() {
+    const wrapper = document.getElementById('bottomInlinePreviewWrapper');
+    const chevron = document.getElementById('iconBottomPreviewChevron');
+    const bsCollapse = bootstrap.Collapse.getOrCreateInstance(wrapper);
+
+    if (wrapper.classList.contains('show')) {
+      bsCollapse.hide();
+      chevron.className = 'bi bi-chevron-down';
+    } else {
+      bsCollapse.show();
+      chevron.className = 'bi bi-chevron-up';
+    }
   }
 
   function openPreviewModal() {

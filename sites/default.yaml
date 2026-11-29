@@ -175,9 +175,9 @@ news_prompt_template: |
 
       [su_box title='📰 3초 핵심 요약 (TL;DR)' style="soft" box_color="#0284c7"]
       <ol style="margin-bottom: 0;">
-        <li><strong>핵심 요약 1:</strong> 보도 내용의 주요 팩트 1</li>
-        <li><strong>핵심 요약 2:</strong> 보도 내용의 주요 팩트 2</li>
-        <li><strong>핵심 요약 3:</strong> 보도 내용의 주요 팩트 3</li>
+        <li>보도 내용의 주요 팩트 1</li>
+        <li>보도 내용의 주요 팩트 2</li>
+        <li>보도 내용의 주요 팩트 3</li>
       </ol>
       [/su_box]
     </div>
@@ -258,9 +258,9 @@ refine_news_prompt_template: |
 
       [su_box title='📰 3초 핵심 요약 (TL;DR)' style="soft" box_color="#0284c7"]
       <ol style="margin-bottom: 0;">
-        <li><strong>핵심 요약 1:</strong> 보도 내용의 주요 팩트 1</li>
-        <li><strong>핵심 요약 2:</strong> 보도 내용의 주요 팩트 2</li>
-        <li><strong>핵심 요약 3:</strong> 보도 내용의 주요 팩트 3</li>
+        <li>보도 내용의 주요 팩트 1</li>
+        <li>보도 내용의 주요 팩트 2</li>
+        <li>보도 내용의 주요 팩트 3</li>
       </ol>
       [/su_box]
     </div>

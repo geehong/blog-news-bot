@@ -1,0 +1,110 @@
+{# 자동 저장 히스토리 확인 모달 + 로직(localStorage).
+   post_file.html(포스트 수정) / create.html(신규 글작성) 양쪽에서 include.
+   file_name 변수가 있으면 수정 페이지, 없으면 신규 작성 페이지로 보고 저장 키를 나눔.
+   페이지 쪽에서 postTitle / editor(TinyMCE) id, checkAutoSaveDraft() 호출, autoSaveDraft() 타이머 등록은 그대로 사용. #}
+{% set autosave_key = 'bnb_edit_' ~ site ~ '_' ~ file_name if file_name else 'bnb_draft_' ~ site %}
+
+<!-- 히스토리 복구 확인 모달 -->
+<div class="modal fade" id="historyConfirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content shadow-lg">
+      <div class="modal-header border-bottom">
+        <h5 class="modal-title h6 fw-bold"><i class="bi bi-exclamation-triangle text-warning me-2"></i>임시 저장 내용 복구</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0">현재 화면에 작성된 내용이 지워지고, 선택한 임시 저장 시점(<strong id="historyConfirmTime"></strong>)의 내용으로 복구됩니다.<br>그렇게 하시겠습니까?</p>
+      </div>
+      <div class="modal-footer border-top py-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">아니오</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="confirmRestoreFromHistory()">예</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const AUTO_SAVE_KEY = {{ autosave_key | tojson }};
+  const MAX_HISTORY = 10;
+  let pendingRestoreIndex = null;
+
+  function loadHistoryList() {
+    const raw = localStorage.getItem(AUTO_SAVE_KEY);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      // 이전 버전(단일 draft 객체) 데이터와의 호환
+      return Array.isArray(parsed) ? parsed : [parsed];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function autoSaveDraft() {
+    if (typeof isFormSubmitting !== 'undefined' && isFormSubmitting) return;
+    tinymce.triggerSave();
+    const title = document.getElementById('postTitle').value.trim();
+    const content = document.getElementById('editor').value.trim();
+    if (!title && !content) return;
+
+    const history = loadHistoryList();
+    const last = history[history.length - 1];
+    if (last && last.title === title && last.content === content) return; // 변경 없으면 스냅샷 생략
+
+    history.push({ title, content, time: new Date().toLocaleString('ko-KR') });
+    while (history.length > MAX_HISTORY) history.shift();
+    localStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(history));
+  }
+
+  function checkAutoSaveDraft() {
+    const history = loadHistoryList();
+    if (history.length === 0) return;
+    document.getElementById('autoSaveHistoryToggle').title = `최근 임시 저장: ${history[history.length - 1].time} · 총 ${history.length}건`;
+    document.getElementById('autoSaveControls').style.display = 'flex';
+    renderHistoryList(history);
+  }
+
+  function renderHistoryList(history) {
+    const listEl = document.getElementById('historyDropdownList');
+    listEl.innerHTML = '';
+    for (let i = history.length - 1; i >= 0; i--) {
+      const entry = history[i];
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dropdown-item small';
+      btn.textContent = `🕒 ${entry.time}`;
+      btn.onclick = () => requestRestore(i);
+      li.appendChild(btn);
+      listEl.appendChild(li);
+    }
+  }
+
+  // 히스토리에서 항목 선택 시: 바로 덮어쓰지 않고 확인 모달을 먼저 띄움
+  function requestRestore(index) {
+    const history = loadHistoryList();
+    const entry = history[index];
+    if (!entry) return;
+    pendingRestoreIndex = index;
+    document.getElementById('historyConfirmTime').textContent = entry.time;
+    new bootstrap.Modal(document.getElementById('historyConfirmModal')).show();
+  }
+
+  function confirmRestoreFromHistory() {
+    const history = loadHistoryList();
+    const entry = history[pendingRestoreIndex];
+    pendingRestoreIndex = null;
+    const modalEl = document.getElementById('historyConfirmModal');
+    bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+    if (!entry) return;
+
+    if (entry.title) document.getElementById('postTitle').value = entry.title;
+    if (entry.content) tinymce.get('editor').setContent(entry.content);
+  }
+
+  // "새로고침": 브라우저에 남은 임시 저장 내역을 지우고 서버의 최신 내용을 다시 불러옴
+  function refreshAndClearAutoSave() {
+    localStorage.removeItem(AUTO_SAVE_KEY);
+    location.reload();
+  }
+</script>

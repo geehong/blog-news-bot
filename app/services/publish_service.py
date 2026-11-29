@@ -198,20 +198,29 @@ def publish_custom(site: str, custom_title: str, custom_text: str = "", post_sta
     return post_url
 
 
-def publish_editor_post(site: str, title: str, html_content: str, post_status: str = 'draft') -> Optional[str]:
-    """TinyMCE 에디터에서 사용자가 작성한 HTML 본문을 워드프레스에 저장하고 로컬 백업을 남깁니다."""
+def publish_editor_post(site: str, title: str, html_content: str, post_status: str = 'draft', slug: Optional[str] = None, save_target: str = 'wp') -> Tuple[Optional[str], str]:
+    """TinyMCE 에디터에서 사용자가 작성한 HTML 본문을 로컬 마크다운 및 DB에 저장하고 선택시 워드프레스에 반영합니다."""
     settings = get_settings(site)
 
-    frontmatter = f"---\ntitle: \"{title}\"\ndraft: {'true' if post_status == 'draft' else 'false'}\ndate: \"{datetime.now().isoformat()}\"\n---\n\n"
     custom_article_id = f"editor_{int(datetime.now().timestamp() * 1000)}"
-    # article_id를 파일명에 포함 — 초 단위 타임스탬프만 쓰면 같은 초에 연달아 호출될 때 파일이 충돌함
     file_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{site}_editor_{custom_article_id}.md"
     file_path = os.path.join(settings.BACKUPS_DIR, file_name)
+
+    is_published = (post_status == 'publish' and save_target != 'local_only')
+    target_slug = slug.strip() if slug and slug.strip() else slugify(title, fallback=f"{site}-editor-{custom_article_id}")
+
+    post_url = None
+    post_slug = target_slug
+
+    if save_target != 'local_only':
+        res_url, res_slug = WPPublisher.upload_draft(settings, title, html_content, category_name="블로그", post_status=post_status, slug=target_slug)
+        if res_url:
+            post_url = res_url
+            post_slug = res_slug or target_slug
+
+    frontmatter = f"---\nid: \"{custom_article_id}\"\ntitle: \"{title}\"\ncontent_type: \"blog\"\ndraft: {'true' if not is_published else 'false'}\ndate: \"{datetime.now().isoformat()}\"\n---\n\n"
     with open(file_path, 'w', encoding='utf-8') as f:
         f.write(frontmatter + html_content)
-
-    slug = slugify(title, fallback=f"{site}-editor-{custom_article_id}")
-    post_url, post_slug = WPPublisher.upload_draft(settings, title, html_content, category_name="블로그", post_status=post_status, slug=slug)
 
     article_record = {
         'id': custom_article_id,
@@ -221,14 +230,15 @@ def publish_editor_post(site: str, title: str, html_content: str, post_status: s
         'collected_at': datetime.now().isoformat()
     }
     article_store.add_new_articles(site, [article_record])
-    if post_url:
-        article_store.mark_merged(
-            site, [custom_article_id],
-            post_url=post_url, file_name=file_name, action_type='blog', publish_status=(post_status == 'publish'),
-            display_title=title, post_slug=post_slug, status='written',
-        )
+    
+    action_type = 'blog' if is_published else ('draft_blog' if save_target == 'wp_draft' else 'unassigned')
+    article_store.mark_merged(
+        site, [custom_article_id],
+        post_url=post_url, file_name=file_name, action_type=action_type, publish_status=is_published,
+        display_title=title, post_slug=post_slug, status='written' if is_published else 'AiGeneration',
+    )
 
-    return post_url
+    return post_url, file_name
 
 
 def sync_with_wordpress(site: str) -> int:

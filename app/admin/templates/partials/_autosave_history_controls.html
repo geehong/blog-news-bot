@@ -1,0 +1,12 @@
+{# 히스토리 / 새로고침 토글 (아이콘 전용, 테두리 없는 고스트 스타일) — 앞쪽 아이콘 그룹 안에 나란히 배치. 로직/모달은 _autosave_history_modal.html 참고 #}
+<div class="d-flex align-items-center gap-1" id="autoSaveControls" style="display: none;">
+  <div class="dropdown">
+    <button type="button" class="btn btn-icon-ghost dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" id="autoSaveHistoryToggle" title="히스토리 (브라우저에 저장된 임시 편집 내역)">
+      <i class="bi bi-clock-history"></i>
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end p-2" id="historyDropdownList" style="min-width: 280px; max-height: 320px; overflow-y: auto;"></ul>
+  </div>
+  <button type="button" class="btn btn-icon-ghost" onclick="refreshAndClearAutoSave()" title="새로고침 (브라우저에 남은 임시 저장 내역을 지우고 서버의 최신 내용을 다시 불러옵니다)">
+    <i class="bi bi-arrow-clockwise"></i>
+  </button>
+</div>
